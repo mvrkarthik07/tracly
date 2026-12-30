@@ -28,7 +28,7 @@ export function QuickAdd({ transactions, onOptimistic, onQueued }: Props) {
       const occurredAt = new Date().toISOString();
       const payload: NewTransaction = { ...parsed, category, clientId, occurredAt };
       await enqueueTransaction(payload);
-      onOptimistic({ id: `local-${clientId}`, ...payload, amount: payload.amount.toFixed(2), note: payload.note ?? null, occurredAt, createdAt: occurredAt, updatedAt: occurredAt, clientId });
+      onOptimistic({ id: `local-${clientId}`, ...payload, amount: payload.amount.toFixed(2), note: payload.note ?? null, occurredAt, createdAt: occurredAt, updatedAt: occurredAt, clientId, needsReview: false });
       setValue(''); setSelectedCategory(null); setError('');
       onQueued();
     } catch (caught) { setError(caught instanceof Error ? caught.message : 'Could not add transaction.'); }

@@ -1,20 +1,11 @@
-import { useEffect, useState } from 'react';
 import { Area, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { getWeeklyReports, type WeeklyReport } from '../api/client';
+import type { WeeklyReport } from '../api/client';
 
 type TrendPoint = { label: string; net: number };
 
 const formatWeek = (date: string) => new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric' }).format(new Date(date));
 
-export function WeeklyTrendChart() {
-  const [reports, setReports] = useState<WeeklyReport[]>([]);
-
-  useEffect(() => {
-    let mounted = true;
-    void getWeeklyReports(8).then((weeklyReports) => { if (mounted) setReports(weeklyReports); }).catch(() => { if (mounted) setReports([]); });
-    return () => { mounted = false; };
-  }, []);
-
+export function WeeklyTrendChart({ reports }: { reports: WeeklyReport[] }) {
   const data: TrendPoint[] = [...reports].reverse().map((report) => ({ label: formatWeek(report.weekStart), net: report.net }));
   return <section className="panel trend-panel">
     <div className="section-heading"><div><span className="eyebrow">WEEKLY TREND</span><h2>Net position</h2></div><span className="section-total">8 weeks</span></div>

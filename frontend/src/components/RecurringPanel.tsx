@@ -1,5 +1,5 @@
-import { FormEvent, useEffect, useState } from 'react';
-import { createRecurring, deleteRecurring, getRecurring, updateRecurring, type NewRecurringTransaction, type RecurringTransaction, type TxType } from '../api/client';
+import { FormEvent, useState } from 'react';
+import { createRecurring, deleteRecurring, updateRecurring, type NewRecurringTransaction, type RecurringTransaction, type TxType } from '../api/client';
 import { CATEGORIES, type Category } from '../constants/categories';
 import { CategoryChips } from './CategoryChips';
 
@@ -18,16 +18,10 @@ const nextCharge = (rule: RecurringTransaction) => {
   return new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric' }).format(charge);
 };
 
-export function RecurringPanel() {
-  const [rules, setRules] = useState<RecurringTransaction[]>([]);
+export function RecurringPanel({ rules, onChange }: { rules: RecurringTransaction[]; onChange: (rules: RecurringTransaction[]) => void }) {
   const [form, setForm] = useState<FormState | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [error, setError] = useState('');
-
-  const load = async () => {
-    try { setRules(await getRecurring()); } catch { setError('Could not load subscriptions.'); }
-  };
-  useEffect(() => { void load(); }, []);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -37,18 +31,18 @@ export function RecurringPanel() {
     const payload: NewRecurringTransaction = { amount, type: form.type, category: form.category, note: form.note.trim() || undefined, dayOfMonth, startDate: form.startDate, endDate: form.endDate || null };
     try {
       const saved = editingId ? await updateRecurring(editingId, payload) : await createRecurring(payload);
-      setRules((current) => editingId ? current.map((rule) => rule.id === editingId ? saved : rule) : [...current, saved].sort((left, right) => left.dayOfMonth - right.dayOfMonth));
+      onChange(editingId ? rules.map((rule) => rule.id === editingId ? saved : rule) : [...rules, saved].sort((left, right) => left.dayOfMonth - right.dayOfMonth));
       setForm(null); setEditingId(null); setError('');
     } catch (caught) { setError(caught instanceof Error ? caught.message : 'Could not save subscription.'); }
   };
 
   const toggle = async (rule: RecurringTransaction) => {
-    try { const updated = await updateRecurring(rule.id, { active: !rule.active }); setRules((current) => current.map((item) => item.id === rule.id ? updated : item)); }
+    try { const updated = await updateRecurring(rule.id, { active: !rule.active }); onChange(rules.map((item) => item.id === rule.id ? updated : item)); }
     catch { setError('Could not update subscription.'); }
   };
   const remove = async (rule: RecurringTransaction) => {
     if (!window.confirm('Delete this recurring rule? Existing transactions will remain.')) return;
-    try { await deleteRecurring(rule.id); setRules((current) => current.filter((item) => item.id !== rule.id)); }
+    try { await deleteRecurring(rule.id); onChange(rules.filter((item) => item.id !== rule.id)); }
     catch { setError('Could not delete subscription.'); }
   };
 

@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
-import { createTransaction, deleteTransaction, updateTransaction, type Transaction } from '../api/client';
+import { ApiError, createTransaction, deleteTransaction, updateTransaction, type Transaction } from '../api/client';
 import { getPendingTransactions, removeQueuedTransaction, updateQueuedTransaction } from '../db/offlineQueue';
 
-export const useSync = (onSynced: (clientId: string, transaction: Transaction) => void, enabled: boolean) => {
+export const useSync = (onSynced: (clientId: string, transaction: Transaction) => void, enabled: boolean, onUnauthorized?: () => void) => {
   const [pendingCount, setPendingCount] = useState(0);
   const [failedCount, setFailedCount] = useState(0);
   const refreshCounts = useCallback(async () => {
@@ -38,7 +38,8 @@ export const useSync = (onSynced: (clientId: string, transaction: Transaction) =
           }
           onSynced(operation === 'update' ? item.transactionId! : item.id, transaction);
         }
-      } catch {
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 401) { onUnauthorized?.(); break; }
         const attempts = item.attempts + 1;
         await updateQueuedTransaction(item.id, { attempts, failed: attempts >= 5, nextAttemptAt: Date.now() + Math.min(60_000, 2 ** attempts * 1000) });
       }

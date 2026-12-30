@@ -96,6 +96,9 @@ h2 { margin-top: 9px; font: 600 var(--text-xl)/1.1 var(--font-body); letter-spac
 .muted-button { background: transparent; color: hsl(var(--muted-foreground)); }
 .row-error { margin-top: 0; }
 .sync-banner { margin: -24px 0 28px; color: hsl(var(--foreground)); font-size: var(--text-xs); font-weight: 600; }
+.syncing-indicator { color: hsl(var(--muted-foreground)); font-size: var(--text-xs); }
+.chart-placeholder { min-height: 300px; }
+.review-badge { display: inline-block; margin-left: 6px; border-radius: 999px; padding: 2px 7px; background: hsl(var(--foreground) / .1); font-size: var(--text-xs); font-weight: 600; }
 .footer { color: hsl(var(--muted-foreground)); text-align: center; font-size: var(--text-xs); padding: 0; }
 .install-prompt { position: fixed; right: 24px; bottom: 24px; display: flex; align-items: center; gap: 14px; padding: 14px 17px; background: hsl(var(--card)); border: 0; border-radius: var(--radius); box-shadow: var(--shadow); font-size: var(--text-sm); z-index: 5; }
 .install-prompt button { border: 0; background: hsl(var(--primary)); color: hsl(var(--primary-foreground)); padding: 8px 11px; font-size: var(--text-xs); font-weight: 600; }
