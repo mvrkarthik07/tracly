@@ -1,4 +1,4 @@
-function ingestUobAlerts() {
+function ingestBankAlerts() {
   var props = PropertiesService.getScriptProperties();
   var url = props.getProperty('INGEST_URL');
   var secret = props.getProperty('INGEST_SECRET');
@@ -8,7 +8,7 @@ function ingestUobAlerts() {
   Object.keys(stored).forEach(function (id) { if (now - stored[id].at > 14 * 86400000) delete stored[id]; });
   var doneLabel = GmailApp.getUserLabelByName('tracly-done') || GmailApp.createLabel('tracly-done');
   var unparsedLabel = GmailApp.getUserLabelByName('tracly-unparsed') || GmailApp.createLabel('tracly-unparsed');
-  var threads = GmailApp.search('from:unialerts@uobgroup.com newer_than:7d');
+  var threads = GmailApp.search('{from:ibanking.alert@dbs.com from:paylah.alert@dbs.com from:unialerts@uobgroup.com} newer_than:7d');
   threads.forEach(function (thread) {
     var messages = thread.getMessages();
     var allHandled = true;
@@ -32,13 +32,13 @@ function ingestUobAlerts() {
         if (status === 'unparsed') hasUnparsed = true;
       } catch (error) { allHandled = false; }
     });
-    if (allHandled && hasUnparsed) thread.addLabel(unparsedLabel);
-    else if (allHandled) thread.addLabel(doneLabel);
+    if (allHandled && hasUnparsed) { thread.addLabel(unparsedLabel); thread.removeLabel(doneLabel); }
+    else if (allHandled) { thread.addLabel(doneLabel); thread.removeLabel(unparsedLabel); }
   });
   props.setProperty('PROCESSED_MESSAGES', JSON.stringify(stored));
 }
 
 function installIngestTrigger() {
-  ScriptApp.getProjectTriggers().filter(function (trigger) { return trigger.getHandlerFunction() === 'ingestUobAlerts'; }).forEach(function (trigger) { ScriptApp.deleteTrigger(trigger); });
-  ScriptApp.newTrigger('ingestUobAlerts').timeBased().everyMinutes(15).create();
+  ScriptApp.getProjectTriggers().filter(function (trigger) { return ['ingestUobAlerts', 'ingestBankAlerts'].indexOf(trigger.getHandlerFunction()) >= 0; }).forEach(function (trigger) { ScriptApp.deleteTrigger(trigger); });
+  ScriptApp.newTrigger('ingestBankAlerts').timeBased().everyMinutes(15).create();
 }

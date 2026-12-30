@@ -14,7 +14,7 @@ Requirements: Node 20+ and npm. The backend uses Prisma migrations against the s
    cp backend/.env.example backend/.env
    ```
 
-   Set all backend variables from `backend/.env.example`: `DATABASE_URL` should be the Render External Database URL, while `JWT_SECRET`, `CRON_SECRET`, `FRONTEND_ORIGIN`, and `PORT` should be set for this environment. Add a bcrypt-compatible `PASSWORD_HASH`, `INGEST_SECRET` (a random secret shared only with Apps Script), and `OWNER_NAME` (the account owner's full name, used to classify matching PayNow recipients as income). Generate a hash without putting the plaintext in source control:
+   Set all backend variables from `backend/.env.example`: `DATABASE_URL` should be the Render External Database URL, while `JWT_SECRET`, `CRON_SECRET`, `FRONTEND_ORIGIN`, and `PORT` should be set for this environment. Add a bcrypt-compatible `PASSWORD_HASH`, `INGEST_SECRET` (a random secret shared only with Apps Script), `OWNER_NAME` (used to ignore transfers to the owner's own account), and optional comma-separated `IGNORE_COUNTERPARTIES` (for example, brokerage funding names). Generate a hash without putting the plaintext in source control:
 
    ```bash
    cd backend
@@ -71,12 +71,12 @@ Set `VITE_API_BASE_URL` from `frontend/.env.example` to the public Render backen
 
 ## Gmail alert import
 
-Set `INGEST_SECRET` and `OWNER_NAME` on the Render backend. The ingest endpoint accepts only `unialerts@uobgroup.com` and stores imported transactions for review.
+Set `INGEST_SECRET`, `OWNER_NAME`, and optionally `IGNORE_COUNTERPARTIES` on the Render backend. The ingest endpoint accepts alerts from `ibanking.alert@dbs.com`, `paylah.alert@dbs.com`, and `unialerts@uobgroup.com`; recognized imports are saved for review.
 
 1. Open `scripts/gmail-ingest.gs` in a new Google Apps Script project and save it.
 2. In **Project Settings → Script properties**, add `INGEST_URL` as `https://<your-render-host>/api/ingest/email` and `INGEST_SECRET` with the same value configured on Render.
 3. Run `installIngestTrigger` once and approve Gmail and external request access. It creates the 15-minute trigger.
-4. Review imported messages in tracly. Apps Script records processed Gmail message IDs for 14 days; threads with unrecognized allowed-sender messages get the `tracly-unparsed` label.
+4. Review imported messages in tracly. Apps Script checks every message in matching threads and records processed Gmail message IDs for 14 days; threads with unrecognized allowed-sender messages get the `tracly-unparsed` label.
 
 ## API overview
 
