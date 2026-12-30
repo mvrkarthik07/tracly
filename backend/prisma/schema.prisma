@@ -38,6 +38,7 @@ model Transaction {
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
   clientId   String?  @unique
+  needsReview Boolean @default(false)
   recurringId String?
   generatedForPeriod String?
   recurring RecurringTransaction? @relation(fields: [recurringId], references: [id], onDelete: SetNull)

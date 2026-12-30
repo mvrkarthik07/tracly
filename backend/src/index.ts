@@ -11,6 +11,7 @@ import { reportsRouter } from './routes/reports';
 import { recurringRouter } from './routes/recurring';
 import { generateRecurringTransactions } from './jobs/generateRecurringTransactions';
 import { prisma } from './lib/prisma';
+import { ingestRouter } from './routes/ingest';
 
 const app = express();
 const port = Number(process.env.PORT ?? 4000);
@@ -31,6 +32,7 @@ app.use(cookieParser());
 app.get('/health', (_req, res) => res.json({ ok: true }));
 app.use('/api/auth/login', loginLimiter);
 app.use('/api/auth', authRouter);
+app.use('/api/ingest', ingestRouter);
 app.use('/api/transactions', authGuard, transactionsRouter);
 app.use('/api/analytics', authGuard, analyticsRouter);
 app.use('/api/reports', reportsRouter);

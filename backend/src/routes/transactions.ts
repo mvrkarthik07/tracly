@@ -94,6 +94,10 @@ export const createTransactionsRouter = (database: PrismaClient = prisma) => {
       data.category = categoryValue;
     }
     if (typeof req.body?.note === 'string') data.note = req.body.note.trim() || null;
+    if (req.body?.needsReview !== undefined) {
+      if (typeof req.body.needsReview !== 'boolean') { res.status(400).json({ error: 'needsReview must be boolean' }); return; }
+      data.needsReview = req.body.needsReview;
+    }
     const occurredAt = parseDate(req.body?.occurredAt);
     if (req.body?.occurredAt !== undefined && !occurredAt) { res.status(400).json({ error: 'occurredAt must be a valid date' }); return; }
     if (occurredAt) data.occurredAt = occurredAt;
