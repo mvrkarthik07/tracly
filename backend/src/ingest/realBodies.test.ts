@@ -42,3 +42,49 @@ for (const [layout, shape] of layouts) {
     ]) assert.equal(parseUobAlert(shape(body)).status, 'ignored');
   });
 }
+
+for (const [layout, shape] of layouts) {
+  const check = (parsed: ParsedAlert, expected: unknown[], at: string) => { assert.deepEqual(summary(parsed), expected); assert.equal(parsed.status === 'created' && parsed.occurredAt.toISOString(), at); };
+  const boldLabels = (body: string) => body.replace(/^(Transaction Ref:|Date & Time:|Amount:|From:|To:)/gm, '*$1*');
+  const looseLabels = (body: string) => body.replace(/^(Date & Time:|Amount:|From:|To:) /gm, '*$1 *');
+
+  test(`DBS: bold labels, names and amounts (${layout})`, () => {
+    const at = '2026-12-28T01:13:00.000Z', paidAt = '2026-12-28T10:55:00.000Z';
+    for (const bold of [boldLabels, looseLabels]) {
+      check(parseDbsAlert(shape(bold(fundsBody('TEST SENDER'))), received), ['INCOME', 150, 'TEST SENDER'], at);
+      check(parseDbsAlert(shape(bold(alert('My Account A/C ending 0000', 'TEST ORG (UEN ending 000X)', paynowFooter))), received), ['EXPENSE', 12, 'TEST ORG'], paidAt);
+      check(parseDbsAlert(shape(bold(fundsBody('*TEST SENDER*'))), received), ['INCOME', 150, 'TEST SENDER'], at);
+    }
+    check(parseDbsAlert(shape(fundsBody('*TEST SENDER*').replace('SGD 150.00', '*SGD 150.00*').replace('28 Dec 2026 09:13 SGT', '*28 Dec 2026 09:13 SGT*').replace('Your DBS/ POSB account ending 0000', '*Your DBS/ POSB account ending 0000*')), received), ['INCOME', 150, 'TEST SENDER'], at);
+    check(parseDbsAlert(shape(alert('*DBS/POSB card ending 0000*', '*TEST_MERCHANT*', cardFooter).replace('SGD12.00', 'SGD*12.00*').replace('28 Dec 18:55 (SGT)', '*28 Dec 18:55 (SGT)*')), received), ['EXPENSE', 12, 'TEST_MERCHANT'], paidAt);
+  });
+
+  test(`PayLah: bold labels, names and amounts (${layout})`, () => {
+    const at = '2026-12-28T10:55:00.000Z';
+    const body = (name: string) => alert('PayLah! Wallet (Mobile ending 0000)', name, paylahFooter);
+    check(parsePaylahAlert(shape(boldLabels(body('TEST SHOP PTE. LTD.'))), received), ['EXPENSE', 12, 'TEST SHOP PTE. LTD.'], at);
+    check(parsePaylahAlert(shape(looseLabels(body('TEST SHOP PTE. LTD.'))), received), ['EXPENSE', 12, 'TEST SHOP PTE. LTD.'], at);
+    check(parsePaylahAlert(shape(body('*TEST SHOP PTE. LTD.*').replace('SGD12.00', '*SGD12.00*')), received), ['EXPENSE', 12, 'TEST SHOP PTE. LTD.'], at);
+    check(parsePaylahAlert(shape(boldLabels(body('*TEST SHOP PTE. LTD.*')).replace('SGD12.00', '*SGD12.00*')), received), ['EXPENSE', 12, 'TEST SHOP PTE. LTD.'], at);
+  });
+
+  test(`UOB: bold labels, names and amounts (${layout})`, () => {
+    const sentAt = '2026-12-11T01:57:00.000Z';
+    check(parseUobAlert(shape('*You made a PayNow transfer* of SGD 200.00 to TEST ORG (UEN ending 000X) on *your a/c ending 0000* at 9:57AM SGT, 11 Dec 26.')), ['EXPENSE', 200, 'TEST ORG'], sentAt);
+    check(parseUobAlert(shape('You made a PayNow transfer of *SGD 200.00* to *TEST ORG* (UEN ending *000X*) on your a/c ending *0000* at *9:57AM SGT, 11 Dec 26*.')), ['EXPENSE', 200, 'TEST ORG'], sentAt);
+    check(parseUobAlert(shape('You made a PayNow transfer of SGD *200.00* to *TEST ORG (UEN ending 000X)* on your a/c ending 0000 at 9:57AM SGT, 11 Dec 26.')), ['EXPENSE', 200, 'TEST ORG'], sentAt);
+    check(parseUobAlert(shape('*You have received* SGD *200.00* in your *PayNow-linked account ending 0000* on *10-DEC-2026 10:18PM*.')), ['INCOME', 200, 'PayNow received'], '2026-12-10T14:18:00.000Z');
+    assert.equal(parseUobAlert(shape('Your PayNow transfer to *TEST ORG* on *29-Dec-2026* is *successful*.')).status, 'ignored');
+  });
+
+  test(`an asterisk inside a name is kept (${layout})`, () => {
+    for (const name of ['A*STAR', 'PAYPAL *TESTSHOP']) for (const shown of [name, `*${name}*`]) {
+      const names = [
+        parseDbsAlert(shape(boldLabels(alert('DBS/POSB card ending 0000', shown, cardFooter))), received), parseDbsAlert(shape(boldLabels(fundsBody(shown))), received),
+        parsePaylahAlert(shape(boldLabels(alert('PayLah! Wallet (Mobile ending 0000)', shown, paylahFooter))), received),
+        parseUobAlert(shape(`You made a PayNow transfer of SGD 200.00 to ${shown} on your a/c ending 0000 at 9:57AM SGT, 11 Dec 26.`)),
+      ].map((parsed) => parsed.status === 'created' ? parsed.counterparty : parsed.status);
+      assert.deepEqual(names, [name, name, name, name], shown);
+    }
+  });
+}

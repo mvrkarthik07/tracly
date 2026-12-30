@@ -1,8 +1,14 @@
 export type ParsedAlert = { status: 'ignored' } | { status: 'unparsed' } | { status: 'created'; amount: number; type: 'INCOME' | 'EXPENSE'; counterparty: string; occurredAt: Date };
 
-export const normalizedBody = (body: string) => body.replace(/\s+/g, ' ').trim();
+// Gmail's plain text writes bold as *text*. Labels go first, since their closing asterisk can follow a space: "*From: *NAME".
+// Other asterisks go only as a pair around whole words, so names such as A*STAR and PAYPAL *SHOP keep theirs.
+const withoutBold = (body: string) => body
+  .replace(/(?<![A-Z0-9])\*((?:Transaction Ref|Date & Time|Amount|From|To)[^\S\n]*:?)[^\S\n]*\*/gi, '$1 ')
+  .replace(/(?<![A-Z0-9*])\*+(?=[^\s*])([^\n]*?[^\s*])\*+(?![A-Z0-9*])|(?<=SGD)\*+([\d,.]+)\*+/gi, '$1$2');
+
+export const normalizedBody = (body: string) => withoutBold(body).replace(/\s+/g, ' ').trim();
 // Keeps line breaks, so a value ends where its line ends.
-export const normalizedLines = (body: string) => body.replace(/\r\n?/g, '\n').replace(/[^\S\n]+/g, ' ').replace(/ ?\n ?/g, '\n').trim();
+export const normalizedLines = (body: string) => withoutBold(body).replace(/\r\n?/g, '\n').replace(/[^\S\n]+/g, ' ').replace(/ ?\n ?/g, '\n').trim();
 // The DBS and PayLah footers, for a body that arrives on one line.
 const footer = /\s+(?:To view (?:your )?transactions?\b|If unauthori[sz]ed\b|Didn.t expect these funds\b|Please call (?:our )?DBS\b|Thank you for banking\b).*$/i;
 
