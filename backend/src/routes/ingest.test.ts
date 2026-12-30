@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import test from 'node:test';
 import express from 'express';
-import { createIngestRouter } from './ingest';
+import { createIngestRouter, secretMatches, senderAddress } from './ingest';
 
 test('email ingest creates once and returns duplicate for the same Gmail message ID', async () => {
   const rows = new Map<string, Record<string, unknown>>();
@@ -52,4 +52,19 @@ test('email ingest creates once and returns duplicate for the same Gmail message
     if (previousIgnored === undefined) delete process.env.IGNORE_COUNTERPARTIES; else process.env.IGNORE_COUNTERPARTIES = previousIgnored;
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   }
+});
+
+test('the sender comes from inside the angle brackets, not the display name', () => {
+  assert.equal(senderAddress('"ibanking.alert@dbs.com" <someone@example.com>'), 'someone@example.com');
+  assert.equal(senderAddress('"<ibanking.alert@dbs.com>" <someone@example.com>'), 'someone@example.com');
+  assert.equal(senderAddress('DBS Alerts <Ibanking.Alert@dbs.com>'), 'ibanking.alert@dbs.com');
+  assert.equal(senderAddress('ibanking.alert@dbs.com'), 'ibanking.alert@dbs.com');
+  assert.notEqual(senderAddress('ibanking.alert@dbs.com someone@example.com'), 'ibanking.alert@dbs.com');
+});
+
+test('only the exact secret matches', () => {
+  assert.equal(secretMatches('test-only-secret', 'test-only-secret'), true);
+  for (const wrong of ['test-only-secreT', 'short', '', undefined]) assert.equal(secretMatches(wrong, 'test-only-secret'), false);
+  assert.equal(secretMatches('', ''), false);
+  assert.equal(secretMatches(undefined, undefined), false);
 });
