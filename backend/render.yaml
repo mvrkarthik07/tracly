@@ -23,6 +23,8 @@ services:
         sync: false
       - key: OWNER_NAME
         sync: false
+      - key: IGNORE_COUNTERPARTIES
+        sync: false
 
 databases:
   - name: finance-tracker-db

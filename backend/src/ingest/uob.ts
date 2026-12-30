@@ -10,7 +10,7 @@ const clock = (value: string, meridiem?: string) => {
 
 export const parseUobAlert = (body: string, _ownerName = '', receivedAt = new Date().toISOString()): ParsedAlert => {
   const text = normalizedBody(body);
-  if (/your PayNow transfer to .+ is successful\.?$/i.test(text) || /\bdeclined\b|\bstatement notice\b/i.test(text)) return { status: 'ignored' };
+  if (/your PayNow transfer to .+ is successful\b/i.test(text) || /\be(?:Statement|Document)(?:\(s\)|s)?\b.{0,80}? (?:is|are) ready for viewing/i.test(text) || /\bdeclined\b|\bstatement notice\b/i.test(text)) return { status: 'ignored' };
   const sent = text.match(/You made(?:\/scheduled)? a PayNow transfers? of SGD\s*([\d,]+\.\d{2}) to (.+?)(?:\s*\((?:NRIC\/FIN|UEN) ending [A-Z0-9]+\))? (?:from your a\/c ending [A-Z0-9]+|on your a\/c ending [A-Z0-9]+) at (\d{1,2}:\d{2})(AM|PM) SGT, (\d{1,2}) ([A-Za-z]{3}) (\d{2}|\d{4})\./i);
   if (sent) {
     const [, amount, counterparty, time, meridiem, dayText, monthText, yearText] = sent;

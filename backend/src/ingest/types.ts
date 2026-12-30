@@ -1,6 +1,10 @@
 export type ParsedAlert = { status: 'ignored' } | { status: 'unparsed' } | { status: 'created'; amount: number; type: 'INCOME' | 'EXPENSE'; counterparty: string; occurredAt: Date };
 
 export const normalizedBody = (body: string) => body.replace(/\s+/g, ' ').trim();
+// Keeps line breaks, so a value ends where its line ends.
+export const normalizedLines = (body: string) => body.replace(/\r\n?/g, '\n').replace(/[^\S\n]+/g, ' ').replace(/ ?\n ?/g, '\n').trim();
+// The DBS and PayLah footers, for a body that arrives on one line.
+const footer = /\s+(?:To view (?:your )?transactions?\b|If unauthori[sz]ed\b|Didn.t expect these funds\b|Please call (?:our )?DBS\b|Thank you for banking\b).*$/i;
 
 export const singaporeDate = (day: number, month: number, year: number, hour: number, minute: number) => {
   const value = new Date(Date.UTC(year, month - 1, day, hour - 8, minute));
@@ -21,10 +25,10 @@ export const inferredDate = (day: number, month: number, time: string, receivedA
   return value;
 };
 
-export const cleanedCounterparty = (value: string) => value.replace(/\s*\([^)]*(?:ending|account|a\/c|mobile)[^)]*\)/gi, '').replace(/\s+/g, ' ').trim();
+export const cleanedCounterparty = (value: string) => value.replace(footer, '').replace(/\s*\([^)]*(?:ending|account|a\/c|mobile)[^)]*\)/gi, '').replace(/\s+/g, ' ').trim();
 
 export const ignoredCounterparty = (counterparty: string, ownerName: string, configured: string) => {
   const name = counterparty.trim().toLocaleLowerCase();
   const owner = ownerName.trim().toLocaleLowerCase();
-  return Boolean(owner && (name === owner || (name.length >= 20 && owner.startsWith(name)))) || configured.split(',').some((item) => item.trim().toLocaleLowerCase() === name && name.length > 0);
+  return Boolean(owner && (name === owner || (name.length >= 20 && owner.startsWith(name)))) || configured.split(',').some((item) => item.trim() && name.includes(item.trim().toLocaleLowerCase()));
 };
