@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { Transaction } from '../api/client.ts';
-import { buildSpendingModel as build, dailyBarHeights, indexSpending, singaporeDay, type SpendingPeriod } from './spending.ts';
+import { buildSpendingModel as build, dailyBarHeights, indexSpending, isClearlyOff, singaporeDay, usualLabelY, type SpendingPeriod } from './spending.ts';
 
 const buildSpendingModel = (transactions: Transaction[], now: Date, period: SpendingPeriod, category?: string) => build(indexSpending(transactions), now, period, category);
 
@@ -15,12 +15,12 @@ test('Singapore day and week boundaries use Monday midnight SGT', () => {
   assert.equal(model.end, '2027-01-03');
 });
 
-test('month and quarter ranges end on their Singapore calendar month ends', () => {
+test('month and year ranges end on their Singapore calendar month ends', () => {
   const month = buildSpendingModel([], new Date('2025-02-27T17:00:00Z'), 'Month');
-  const quarter = buildSpendingModel([], new Date('2025-03-30T17:00:00Z'), 'Quarter');
+  const year = buildSpendingModel([], new Date('2024-12-31T17:00:00Z'), 'Year');
   assert.equal(month.end, '2025-02-28');
-  assert.equal(quarter.start, '2025-01-01');
-  assert.equal(quarter.end, '2025-03-31');
+  assert.equal(year.start, '2025-01-01');
+  assert.equal(year.end, '2025-12-31');
 });
 
 test('usual pace averages up to three completed periods and forecasts the usual remaining pace', () => {
@@ -58,7 +58,7 @@ test('outlier bar heights cap at three times the upper quartile', () => {
 });
 
 test('every spending period computes a range', () => {
-  for (const period of ['Week', 'Month', 'Quarter', 'Year'] as SpendingPeriod[]) {
+  for (const period of ['Week', 'Month', 'Year'] as SpendingPeriod[]) {
     const model = buildSpendingModel([], new Date('2026-12-31T17:00:00Z'), period);
     assert.ok(model.start <= model.today && model.today <= model.end);
   }
@@ -97,4 +97,25 @@ test('the forecast is always the end of the dotted line, and never below what is
 test('a row with an unreadable date or amount is skipped', () => {
   const model = buildSpendingModel([tx('bad', 'not a date', 5), { ...tx('nan', '2026-12-01T04:00:00Z', 5), amount: 'x' }, tx('ok', '2026-12-01T04:00:00Z', 7)], new Date('2026-12-02T04:00:00Z'), 'Month');
   assert.equal(model.spent, 7);
+});
+
+test('a category is marked only when it is clearly over or under', () => {
+  assert.equal(isClearlyOff({ difference: 6, forecast: 40, status: 'over' }), false);
+  assert.equal(isClearlyOff({ difference: 45, forecast: 545, status: 'over' }), false);
+  assert.equal(isClearlyOff({ difference: 45, forecast: 145, status: 'over' }), true);
+  assert.equal(isClearlyOff({ difference: -45, forecast: 55, status: 'under' }), true);
+  assert.equal(isClearlyOff({ difference: 0, forecast: 900, status: null }), false);
+});
+
+test('the Usual label stays clear of both lines', () => {
+  const box = (baseline: number) => [baseline - 11, baseline + 3];
+  for (const [usual, other] of [[[60, 58], [40, 38]], [[40, 38], [60, 58]], [[50, 50], [50, 50]], [[190, 189], [40, 38]], [[60, 40], [50, 50]]]) {
+    const [top, bottom] = box(usualLabelY(usual, other, 192));
+    for (const y of [...usual, ...other]) assert.ok(y < top - 2 || y > bottom + 2, `${usual} ${other}`);
+    assert.ok(top >= 10 && bottom <= 200);
+  }
+});
+
+test('the Usual label stays next to its own line when the forecast is far above', () => {
+  assert.equal(usualLabelY([185, 184], [40, 38], 192), 176);
 });

@@ -1,9 +1,9 @@
 import type { SVGProps } from 'react';
 
-export type IconName = 'home' | 'activity' | 'bills' | 'plus' | 'chevron' | 'close' | 'sun' | 'moon' | 'lock' | 'food' | 'transport' | 'shopping' | 'entertainment' | 'health' | 'income' | 'other' | 'edit' | 'delete' | 'pause' | 'play' | 'spark' | 'arrow-up' | 'arrow-down' | 'wifi';
+export type IconName = 'home' | 'activity' | 'bills' | 'plus' | 'chevron' | 'close' | 'sun' | 'moon' | 'lock' | 'food' | 'transport' | 'shopping' | 'entertainment' | 'health' | 'income' | 'other' | 'arrow-up' | 'arrow-down' | 'search' | 'refresh' | 'warning';
 const paths: Record<IconName, React.ReactNode> = {
   home: <><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z" /></>,
-  activity: <><path d="M3 12h4l3-8 4 16 3-8h4" /></>,
+  activity: <><path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01" /></>,
   bills: <><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z" /><path d="M9 8h6M9 12h6" /></>,
   plus: <><path d="M12 5v14M5 12h14" /></>,
   chevron: <><path d="m9 18 6-6-6-6" /></>,
@@ -18,14 +18,11 @@ const paths: Record<IconName, React.ReactNode> = {
   health: <><path d="M12 21s-8-4.5-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 6.5-8 11-8 11Z" /><path d="M8.5 12h7M12 8.5v7" /></>,
   income: <><path d="M12 19V5m-6 6 6-6 6 6" /><path d="M4 21h16" /></>,
   other: <><circle cx="12" cy="12" r="8" /><path d="M12 8v4m0 4h.01" /></>,
-  edit: <><path d="m4 16-.8 4.8L8 20l11-11-4-4zM13.5 6.5l4 4" /></>,
-  delete: <><path d="M4 7h16m-10 4v6m4-6v6M6 7l1 14h10l1-14M9 7V4h6v3" /></>,
-  pause: <><path d="M8 5v14m8-14v14" /></>,
-  play: <><path d="m8 5 11 7-11 7z" /></>,
-  spark: <><path d="m12 3 1.7 5.3L19 10l-5.3 1.7L12 17l-1.7-5.3L5 10l5.3-1.7zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z" /></>,
   'arrow-up': <><path d="M12 19V5m-6 6 6-6 6 6" /></>,
   'arrow-down': <><path d="M12 5v14m6-6-6 6-6-6" /></>,
-  wifi: <><path d="M3 9a14 14 0 0 1 18 0M6 12a9 9 0 0 1 12 0m-9 3a4 4 0 0 1 6 0m-3 4h.01" /></>,
+  search: <><circle cx="11" cy="11" r="7" /><path d="m20 20-4-4" /></>,
+  refresh: <><path d="M20 11a8 8 0 1 0-2.3 6.7M20 4v7h-7" /></>,
+  warning: <><path d="M12 4 2.8 20h18.4zM12 10v4m0 3h.01" /></>,
 };
 
 export function Icon({ name, size = 20, ...props }: { name: IconName; size?: number } & SVGProps<SVGSVGElement>) {

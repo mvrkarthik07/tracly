@@ -1,58 +1,64 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import type { PointerEvent } from 'react';
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import { area, curveMonotoneX, line } from 'd3-shape';
-import type { SpendDay, SpendingModel } from '../utils/spending';
+import { dayLabel, exactDollars, monthLabel } from '../utils/format';
+import { usualLabelY, type SpendingModel } from '../utils/spending';
 
-type Props = { model: SpendingModel; period: string; category?: string; inspectedDay: string | null; onInspect: (day: string | null) => void };
-const W = 720, H = 286, TOP = 18, BOTTOM = 226;
-const dayLabel = (key: string) => new Intl.DateTimeFormat('en', { timeZone: 'UTC', month: 'short', day: 'numeric' }).format(new Date(`${key}T12:00:00Z`));
+type Props = { model: SpendingModel; inspectedDay: string | null; onInspect: (day: string | null) => void };
+type Point = { x: number; y: number };
+const TOP = 30, AXIS = 30, EDGE = 8;
+const path = line<Point>().x((point) => point.x).y((point) => point.y).curve(curveMonotoneX);
 
-export function SpendChart({ model, period, category, inspectedDay, onInspect }: Props) {
-  const svgRef = useRef<SVGSVGElement>(null);
-  const [pulse, setPulse] = useState(0);
-  const signature = `${period}:${category ?? 'all'}:${model.spent}:${model.days.length}`;
-  useEffect(() => { setPulse((value) => value + 1); }, [signature]);
-  const data = useMemo(() => {
-    const days = model.days, count = Math.max(1, days.length - 1), todayIndex = Math.max(0, days.findIndex((day) => day.key === model.today));
-    const usual = model.usual;
-    const usualToday = usual?.[todayIndex] ?? 0;
-    const projected = model.projected;
-    const max = Math.max(1, ...days.map((day) => day.running), ...projected, ...(usual ?? []));
-    const y = (value: number) => BOTTOM - (value / max) * (BOTTOM - TOP);
-    const x = (index: number) => (index / count) * W;
-    const points = (values: number[]) => values.map((value, index) => ({ x: x(index), y: y(value) }));
-    const actual = points(days.slice(0, todayIndex + 1).map((day) => day.running));
-    const actualLine = line<{ x: number; y: number }>().x((point) => point.x).y((point) => point.y).curve(curveMonotoneX)(actual) ?? '';
-    const fill = area<{ x: number; y: number }>().x((point) => point.x).y0(BOTTOM).y1((point) => point.y).curve(curveMonotoneX)(actual) ?? '';
-    const usualLine = usual ? line<{ x: number; y: number }>().x((point) => point.x).y((point) => point.y).curve(curveMonotoneX)(points(usual)) ?? '' : '';
-    const forecastLine = line<{ x: number; y: number }>().x((point) => point.x).y((point) => point.y).curve(curveMonotoneX)(points(projected).slice(todayIndex)) ?? '';
-    const selectedIndex = inspectedDay ? Math.max(0, days.findIndex((day) => day.key === inspectedDay)) : todayIndex;
-    const selectedDay = days[selectedIndex] ? { ...days[selectedIndex], running: selectedIndex <= todayIndex ? days[selectedIndex].running : projected[selectedIndex] } : days[todayIndex];
-    return { days, todayIndex, x, y, actualLine, fill, usualLine, forecastLine, selectedIndex, selectedDay, max, usual };
-  }, [model, inspectedDay]);
-  const color = model.status === 'under' ? 'var(--teal)' : model.status === 'over' ? 'var(--red)' : 'var(--text)';
-  const pickDay = (event: PointerEvent<SVGSVGElement>) => {
-    const bounds = svgRef.current?.getBoundingClientRect(); if (!bounds) return;
-    const x = ((event.clientX - bounds.left) / bounds.width) * W;
-    const index = Math.max(0, Math.min(data.days.length - 1, Math.round((x / W) * (data.days.length - 1))));
-    onInspect(data.days[index]?.key ?? null);
-  };
-  const labels = [0, Math.round((data.days.length - 1) / 3), Math.round((data.days.length - 1) * 2 / 3), data.days.length - 1].filter((index, indexOf, all) => all.indexOf(index) === indexOf);
-  const indexByKeyboard = (delta: number) => onInspect(data.days[Math.max(0, Math.min(data.days.length - 1, data.selectedIndex + delta))]?.key ?? null);
-  const selected = data.selectedDay ?? ({ key: model.today, amount: 0, running: 0 } as SpendDay);
-  return <div className="spend-chart-wrap">
-    <svg ref={svgRef} className="spend-chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${period} spending trend`} tabIndex={0} onPointerDown={(event) => { if (event.pointerType !== 'mouse') event.currentTarget.setPointerCapture(event.pointerId); pickDay(event); }} onPointerMove={(event) => { if (event.buttons || event.pointerType === 'mouse') pickDay(event); }} onPointerUp={() => onInspect(null)} onPointerCancel={() => onInspect(null)} onPointerLeave={(event) => { if (event.pointerType === 'mouse' && !event.buttons) onInspect(null); }} onKeyDown={(event) => { if (event.key === 'ArrowLeft') { event.preventDefault(); indexByKeyboard(-1); } if (event.key === 'ArrowRight') { event.preventDefault(); indexByKeyboard(1); } if (event.key === 'Escape') onInspect(null); }} onKeyUp={(event) => { if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') onInspect(null); }} style={{ color }}>
-      <defs><linearGradient id="spend-fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="currentColor" stopOpacity=".28" /><stop offset="100%" stopColor="currentColor" stopOpacity="0" /></linearGradient><filter id="spend-glow" x="-200%" y="-200%" width="500%" height="500%"><feGaussianBlur stdDeviation="7" /></filter></defs>
-      <g key={signature} className="chart-transition"><path d={data.fill} fill="url(#spend-fill)" className="chart-shape" />
-      {data.usualLine && <><path d={data.usualLine} className="usual-line chart-shape" /><text x={W - 3} y={data.y(data.usual?.[data.usual.length - 1] ?? 0) - 8} textAnchor="end" className="usual-label">Usual</text></>}
-      <path d={data.forecastLine} className="forecast-line chart-shape" />
-      <path d={data.actualLine} className="actual-line chart-shape" />
-      </g>
-      <circle cx={data.x(data.todayIndex)} cy={data.y(model.spent)} r="11" fill="currentColor" opacity=".2" filter="url(#spend-glow)" pointerEvents="none" />
-      <circle cx={data.x(data.todayIndex)} cy={data.y(model.spent)} r="7" fill="currentColor" className={`inspect-dot${pulse ? ' pulse-once' : ''}`} key={pulse} />
-      {inspectedDay && <><line x1={data.x(data.selectedIndex)} x2={data.x(data.selectedIndex)} y1={TOP} y2={BOTTOM} className="inspect-line" /><circle cx={data.x(data.selectedIndex)} cy={data.y(selected.running)} r="6" fill="currentColor" className="inspect-dot" /></>}
-      {labels.map((index) => <text key={index} x={data.x(index)} y="270" textAnchor={index === 0 ? 'start' : index === data.days.length - 1 ? 'end' : 'middle'} className="date-label">{dayLabel(data.days[index].key)}</text>)}
-    </svg>
-    <span className="chart-selected-caption">{dayLabel(selected.key)} · ${selected.running.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {selected.key > model.today ? 'projected' : 'spent so far'}</span>
-  </div>;
+const layOut = (model: SpendingModel, width: number, height: number) => {
+  const bottom = height - AXIS, last = model.days.length - 1, max = Math.max(1, ...model.projected, ...(model.usual ?? []));
+  const x = (index: number) => EDGE + index / last * (width - 2 * EDGE), y = (value: number) => bottom - value / max * (bottom - TOP);
+  return { bottom, last, x, y, today: model.days.findIndex((day) => day.key === model.today) };
+};
+type Layout = ReturnType<typeof layOut>;
+
+// Everything that stays the same while a day is being inspected.
+const Lines = memo(function Lines({ model, layout, width }: { model: SpendingModel; layout: Layout; width: number }) {
+  const { bottom, last, x, y, today } = layout;
+  const points = (values: number[]) => values.map((value, index) => ({ x: x(index), y: y(value) }));
+  const projected = points(model.projected), usual = model.usual && points(model.usual), spent = projected.slice(0, today + 1);
+  const underLabel = (line: Point[]) => line.filter((_, index) => x(index + 1) >= width - EDGE - 44).map((point) => point.y);
+  const ticks = [...new Set([0, Math.round(last / 3), Math.round(last * 2 / 3), last])];
+  return <g className="chart-lines">
+    <path d={area<Point>().x((point) => point.x).y0(bottom).y1((point) => point.y).curve(curveMonotoneX)(spent) ?? ''} fill="url(#spend-fill)" />
+    {usual && <><path d={path(usual) ?? ''} className="usual-line" /><text x={width - EDGE} y={usualLabelY(underLabel(usual), underLabel(projected), bottom)} textAnchor="end">Usual</text></>}
+    <path d={path(projected.slice(today)) ?? ''} className="forecast-line" />
+    <path d={path(spent) ?? ''} className="actual-line" />
+    {ticks.map((index) => <text key={index} x={index === 0 ? 0 : index === last ? width : x(index)} y={bottom + 24} textAnchor={index === 0 ? 'start' : index === last ? 'end' : 'middle'}>{last > 31 ? monthLabel(model.days[index].key) : dayLabel(model.days[index].key)}</text>)}
+  </g>;
+});
+
+export function SpendChart({ model, inspectedDay, onInspect }: Props) {
+  const ref = useRef<SVGSVGElement>(null);
+  const [{ width, height }, setSize] = useState({ width: 0, height: 0 });
+  useLayoutEffect(() => { const { width, height } = ref.current!.getBoundingClientRect(); setSize({ width, height }); }, []);
+  useEffect(() => {
+    const observer = new ResizeObserver(([{ contentRect }]) => setSize((size) => size.width === contentRect.width && size.height === contentRect.height ? size : { width: contentRect.width, height: contentRect.height }));
+    observer.observe(ref.current!);
+    return () => observer.disconnect();
+  }, []);
+  const layout = useMemo(() => layOut(model, width, height), [model, width, height]);
+  const { last, today, x, y, bottom } = layout;
+  const found = inspectedDay ? model.days.findIndex((day) => day.key === inspectedDay) : -1;
+  const selected = found < 0 ? today : found;
+  const inspect = (index: number) => onInspect(model.days[Math.max(0, Math.min(last, index))].key);
+  const inspectAt = (event: PointerEvent<SVGSVGElement>) => { const bounds = event.currentTarget.getBoundingClientRect(); inspect(Math.round((event.clientX - bounds.left - EDGE) / (bounds.width - 2 * EDGE) * last)); };
+  return <svg ref={ref} className={`spend-chart tone-${model.status ?? 'usual'}`} role="slider" tabIndex={0} aria-label="Spending by day" aria-valuemin={0} aria-valuemax={last} aria-valuenow={selected} aria-valuetext={`${dayLabel(model.days[selected].key)}, ${exactDollars(model.projected[selected])} ${selected > today ? 'projected' : 'spent'}`}
+    onPointerDown={(event) => { if (event.pointerType !== 'mouse') event.currentTarget.setPointerCapture(event.pointerId); inspectAt(event); }}
+    onPointerMove={(event) => { if (event.buttons || event.pointerType === 'mouse') inspectAt(event); }}
+    onPointerUp={(event) => { if (event.pointerType !== 'mouse') onInspect(null); }} onPointerCancel={() => onInspect(null)} onPointerLeave={() => onInspect(null)} onBlur={() => onInspect(null)}
+    onKeyDown={(event) => {
+      const next = { ArrowLeft: selected - 1, ArrowDown: selected - 1, ArrowRight: selected + 1, ArrowUp: selected + 1, Home: 0, End: last }[event.key];
+      if (next !== undefined) { event.preventDefault(); inspect(next); } else if (event.key === 'Escape') onInspect(null);
+    }}>
+    <defs><linearGradient id="spend-fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="currentColor" stopOpacity=".22" /><stop offset="100%" stopColor="currentColor" stopOpacity="0" /></linearGradient></defs>
+    {width > 0 && <>
+      <Lines key={`${model.start}${model.days.length}`} model={model} layout={layout} width={width} />
+      {found >= 0 && <line x1={x(selected)} x2={x(selected)} y1={TOP - 10} y2={bottom} className="inspect-line" />}
+      <circle cx={x(selected)} cy={y(model.projected[selected])} r="6" className="chart-dot" />
+    </>}
+  </svg>;
 }

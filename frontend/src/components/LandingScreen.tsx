@@ -32,9 +32,9 @@ export function LandingScreen({ onLogin, initialError = '' }: Props) {
       <p className="landing-subtitle">Private financial tracker</p>
       <form className="landing-form" onSubmit={submit}>
         <label htmlFor="password">Passcode</label>
-        <input className={`landing-password${error ? ' shake' : ''}`} id="password" type="password" value={password} onChange={(event) => { setPassword(event.target.value); setError(''); }} autoFocus />
-        {error && <div className="landing-error" role="alert">{error}</div>}
-        <button className="landing-submit" type="submit" disabled={loading}>{loading ? 'Unlocking…' : 'Unlock'}</button>
+        <input aria-invalid={!!error} aria-describedby={error ? 'landing-error' : undefined} id="password" type="password" value={password} onChange={(event) => { setPassword(event.target.value); setError(''); }} autoFocus />
+        {error && <p className="form-error" id="landing-error" role="alert">{error}</p>}
+        <button className="pill-button" type="submit" disabled={loading}>{loading ? 'Unlocking…' : 'Unlock'}</button>
       </form>
     </section>
   </main>;

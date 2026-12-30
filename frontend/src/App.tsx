@@ -82,7 +82,7 @@ export default function App() {
   const recurring = useMemo(() => applyToBills(server.recurring, sync.queue), [server.recurring, sync.queue]);
   if (authStatus === 'booting') return <div className="loading-screen">Opening tracly…</div>;
   if (authStatus === 'locked') return <><LandingScreen initialError={loadError} onLogin={() => void unlock()} /><InstallPrompt /></>;
-  return <><Dashboard transactions={transactions} recurring={recurring} syncing={syncing} syncError={loadError || sync.error} onQueueChange={async () => { await sync.reload(); void sync.flush(); }} onRefresh={() => { void sync.flush(true); void refresh(); }} onBillSaved={(rule) => saveBill(rule.id, rule)} pendingCount={sync.pending} failedCount={sync.failed} onUnauthorized={lock} onLock={() => { lock(); logout(); }} /><InstallPrompt /></>;
+  return <><Dashboard transactions={transactions} recurring={recurring} loading={!server.cursor && !transactions.length && !loadError} syncing={syncing} syncError={loadError || sync.error} onQueueChange={async () => { await sync.reload(); void sync.flush(); }} onRefresh={() => { void sync.flush(true); void refresh(); }} onBillSaved={(rule) => saveBill(rule.id, rule)} pendingCount={sync.pending} failedCount={sync.failed} onUnauthorized={lock} onLock={() => { lock(); logout(); }} /><InstallPrompt /></>;
 }
 
 declare global { interface BeforeInstallPromptEvent extends Event { prompt: () => Promise<void>; userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>; } }

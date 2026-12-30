@@ -1,6 +1,6 @@
 import type { Transaction } from '../api/client';
 
-export type SpendingPeriod = 'Week' | 'Month' | 'Quarter' | 'Year';
+export type SpendingPeriod = 'Week' | 'Month' | 'Year';
 export type SpendDay = { key: string; amount: number; running: number };
 export type SpendingModel = { start: string; end: string; today: string; days: SpendDay[]; usual: number[] | null; projected: number[]; spent: number; forecast: number; difference: number; status: 'under' | 'over' | 'usual' | null; historyCount: number };
 
@@ -13,14 +13,13 @@ const monthDay = (year: number, month: number, day = 1) => Date.UTC(year, month,
 const periodStart = (day: number, period: SpendingPeriod) => {
   const date = new Date(day * DAY), year = date.getUTCFullYear(), month = date.getUTCMonth();
   if (period === 'Year') return monthDay(year, 0);
-  if (period === 'Quarter') return monthDay(year, Math.floor(month / 3) * 3);
   if (period === 'Month') return monthDay(year, month);
   return day - (date.getUTCDay() + 6) % 7;
 };
 const shiftPeriod = (start: number, period: SpendingPeriod, count: number) => {
   if (period === 'Week') return start + 7 * count;
   const date = new Date(start * DAY);
-  return monthDay(date.getUTCFullYear(), date.getUTCMonth() + count * { Month: 1, Quarter: 3, Year: 12 }[period]);
+  return monthDay(date.getUTCFullYear(), date.getUTCMonth() + count * (period === 'Year' ? 12 : 1));
 };
 const money = (value: number) => Math.round(value * 100) / 100;
 
@@ -76,6 +75,17 @@ export const buildSpendingModel = (index: SpendingIndex, now: Date, period: Spen
   const difference = usualEnd === undefined ? 0 : money(forecast - usualEnd);
   const status = usualEnd === undefined ? null : Math.abs(difference) <= Math.max(5, usualEnd * 0.03) ? 'usual' : difference > 0 ? 'over' : 'under';
   return { start: days[0].key, end: days[length - 1].key, today: days[todayIndex].key, days, usual, projected, spent, forecast, difference, status, historyCount };
+};
+
+// A small difference in a category is noise, so it takes $20 and a quarter of what is usual.
+export const isClearlyOff = ({ difference, forecast, status }: Pick<SpendingModel, 'difference' | 'forecast' | 'status'>) => status !== null && Math.abs(difference) >= Math.max(20, (forecast - difference) * 0.25);
+
+// Text baseline for the label, given how high both lines are above it. Smaller numbers are higher on screen.
+export const usualLabelY = (usual: number[], projected: number[], bottom: number) => {
+  const all = [...usual, ...projected], below = Math.max(...all) + 20;
+  const isLower = usual[usual.length - 1] > projected[projected.length - 1], aboveUsual = Math.min(...usual) - 8;
+  if (isLower && below <= bottom) return below;
+  return isLower && aboveUsual - 14 > Math.max(...projected) ? aboveUsual : Math.min(...all) - 8;
 };
 
 export const dailyBarHeights = (amounts: number[]) => {
