@@ -75,6 +75,7 @@
 .review-head { align-items: flex-start; }
 .review-head .quiet-label { margin-bottom: 6px; }
 .review-head h3, .activity-day > h3 { margin: 0; color: var(--text); font-size: 1rem; font-weight: 500; }
+.review-warning { margin: 4px 0 0; color: var(--red); font-size: .8125rem; }
 .review-count { flex: 0 0 auto; color: var(--secondary); font-size: .8125rem; }
 .review-detail { margin-top: 16px; }
 .review-detail > strong { color: var(--text); font-size: 1.25rem; font-weight: 500; }
@@ -101,9 +102,6 @@
 .transaction-amount { color: var(--text); font-size: .9375rem; font-weight: 500; white-space: nowrap; }
 .transaction-amount.income { color: var(--teal); }
 .row-delete { width: 44px; }
-.review-tag { width: fit-content; margin-left: 6px; padding: 2px 7px; border-radius: 999px; background: var(--raised); color: var(--secondary); font-size: .8125rem; }
-.confirm-button { min-height: 44px; padding-inline: 13px; }
-.transaction-error { grid-column: 1 / -1; padding-bottom: 10px; }
 .pill-button { min-height: 44px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 16px; border: 0; border-radius: 999px; background: var(--button-bg); color: var(--button-text); font-size: .8125rem; font-weight: 500; white-space: nowrap; }
 .pill-button.secondary { background: var(--raised); color: var(--text); }
 .review-card, .activity-card, .categories-card, .bills-card, .daily-card { scroll-margin-top: 20px; }

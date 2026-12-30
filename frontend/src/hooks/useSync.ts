@@ -1,70 +1,47 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ApiError, createTransaction, deleteTransaction, updateTransaction, type Transaction } from '../api/client';
-import { getPendingTransactions, removeQueuedTransaction, updateQueuedTransaction } from '../db/offlineQueue';
+import { createTransaction, deleteRecurring, deleteTransaction, updateRecurring, updateTransaction } from '../api/client';
+import { flushQueue, type ResultHandler } from '../db/flushQueue';
+import { getQueue, type QueueItem } from '../db/offlineQueue';
 
-export const useSync = (onSynced: (clientId: string, transaction: Transaction) => void, enabled: boolean, onUnauthorized?: () => void) => {
-  const [pendingCount, setPendingCount] = useState(0);
-  const [failedCount, setFailedCount] = useState(0);
-  const [error, setError] = useState('');
-  const flushing = useRef(false);
-  const refreshCounts = useCallback(async () => {
-    const items = await getPendingTransactions();
-    setPendingCount(items.filter((item) => !item.failed).length);
-    setFailedCount(items.filter((item) => item.failed).length);
-  }, []);
-  const flush = useCallback(async (retryNow = false) => {
-    if (!navigator.onLine) { await refreshCounts(); return; }
-    if (flushing.current) return;
-    flushing.current = true;
-    try {
-    const items = await getPendingTransactions();
-    let failed = false;
-    for (const item of items) {
-      if (!retryNow && (item.failed || item.nextAttemptAt > Date.now())) continue;
-      try {
-        const operation = item.operation ?? 'create';
-        let transaction: Transaction | undefined;
-        if (operation === 'create' && item.payload) {
-          transaction = await createTransaction(item.payload as Parameters<typeof createTransaction>[0]);
-        } else if (operation === 'update' && item.transactionId && item.payload) {
-          transaction = await updateTransaction(item.transactionId, item.payload);
-        } else if (operation === 'delete' && item.transactionId) {
-          await deleteTransaction(item.transactionId);
-        } else {
-          throw new Error('Invalid queued transaction operation');
-        }
-        await removeQueuedTransaction(item.id);
-        setError('');
-        if (transaction) {
-          if (operation === 'create') {
-            const localId = `local-${item.id}`;
-            await Promise.all(items.filter((queued) => queued.transactionId === localId).map(async (queued) => {
-              queued.transactionId = transaction!.id;
-              await updateQueuedTransaction(queued.id, { transactionId: transaction!.id });
-            }));
-          }
-          onSynced(operation === 'update' ? item.transactionId! : item.id, transaction);
-        }
-      } catch (error) {
-        if (error instanceof ApiError && error.status === 401) { onUnauthorized?.(); break; }
-        failed = true;
-        const attempts = item.attempts + 1;
-        await updateQueuedTransaction(item.id, { attempts, failed: attempts >= 5, nextAttemptAt: Date.now() + Math.min(60_000, 2 ** attempts * 1000) });
-        const action = item.operation === 'delete' ? 'Delete payment' : item.operation === 'update' ? 'Update payment' : 'Add payment';
-        setError(`${action} failed: ${error instanceof Error ? error.message : 'Unknown error'}`);
-      }
+// Sending and refreshing take turns: a refresh that started before a change was sent would bring back the old row.
+let last: Promise<unknown> = Promise.resolve();
+export const inTurn = <T>(task: () => Promise<T>): Promise<T> => {
+  const run = last.then(task);
+  last = run.catch(() => undefined);
+  return run;
+};
+
+const api = { createTransaction, updateTransaction, deleteTransaction, updateRecurring, deleteRecurring };
+type Handlers = { onResult: ResultHandler; resolveId: (localId: string) => string | undefined; onUnauthorized: () => void };
+
+export const useSync = (enabled: boolean, handlers: Handlers) => {
+  const [queue, setQueue] = useState<QueueItem[]>([]);
+  const [waiting, setWaiting] = useState({ pending: 0, failed: 0, error: '' });
+  const latest = useRef({ enabled, handlers }); latest.current = { enabled, handlers };
+  const timer = useRef(0);
+  const reload = useCallback(async () => { setQueue(await getQueue()); }, []);
+  const flush = useCallback((retryNow = false): Promise<void> => inTurn(async () => {
+    const active = () => latest.current.enabled;
+    if (!active()) return;
+    window.clearTimeout(timer.current);
+    let error = '', nextAt: number | null = null;
+    if (navigator.onLine) {
+      const result = await flushQueue({ ...latest.current.handlers, api, active, retryNow });
+      if (result.unauthorized) { latest.current.handlers.onUnauthorized(); return; }
+      ({ error, nextAt } = result);
     }
-    if (!failed) setError('');
-    await refreshCounts();
-    } finally { flushing.current = false; }
-  }, [onSynced, refreshCounts]);
+    const items = await getQueue(), now = Date.now();
+    setQueue(items);
+    setWaiting({ error, failed: items.filter((item) => item.failed).length, pending: items.filter((item) => !item.failed && (item.sendAfter ?? 0) <= now).length });
+    if (nextAt !== null && active()) { window.clearTimeout(timer.current); timer.current = window.setTimeout(() => void flush(), Math.max(0, nextAt - now) + 50); }
+  }), []);
   useEffect(() => {
     if (!enabled) return;
     void flush();
-    const onOnline = () => void flush();
-    window.addEventListener('online', onOnline);
-    const interval = window.setInterval(() => void flush(), 30_000);
-    return () => { window.removeEventListener('online', onOnline); window.clearInterval(interval); };
+    const retry = () => void flush();
+    window.addEventListener('online', retry);
+    const interval = window.setInterval(retry, 30_000);
+    return () => { window.removeEventListener('online', retry); window.clearInterval(interval); window.clearTimeout(timer.current); };
   }, [enabled, flush]);
-  return { pendingCount, failedCount, error, flush };
+  return { queue, reload, flush, ...waiting };
 };

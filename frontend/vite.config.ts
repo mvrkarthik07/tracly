@@ -21,19 +21,7 @@ export default defineConfig({
           { src: '/pwa-512.svg', sizes: '512x512', type: 'image/svg+xml' },
         ],
       },
-      workbox: {
-        runtimeCaching: [
-          {
-            urlPattern: ({ url, request }) => request.method === 'GET' && /\/api\/(analytics|reports)/.test(url.pathname),
-            handler: 'NetworkFirst',
-            options: { cacheName: 'finance-api', networkTimeoutSeconds: 5, expiration: { maxEntries: 30, maxAgeSeconds: 60 * 60 * 24 } },
-          },
-        ],
-      },
     }),
   ],
-  build: {
-    chunkSizeWarningLimit: 600,
-  },
   server: { port: 5173 },
 });

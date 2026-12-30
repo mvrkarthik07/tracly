@@ -1,7 +1,9 @@
 import { FormEvent, useState } from 'react';
-import { ApiError, createRecurring, deleteRecurring, updateRecurring, type NewRecurringTransaction, type RecurringTransaction, type TxType } from '../api/client';
+import { ApiError, createRecurring, type NewRecurringTransaction, type RecurringTransaction, type TxType } from '../api/client';
 import { CATEGORIES, type Category } from '../constants/categories';
 import { CategoryChips } from './CategoryChips';
+import type { Change } from '../db/offlineQueue';
+import { inTurn } from '../hooks/useSync';
 import { singaporeDay } from '../utils/spending';
 import { Icon, type IconName } from './Icon';
 
@@ -23,8 +25,8 @@ const nextCharge = (rule: RecurringTransaction) => {
   return { key, label: diff === 1 ? 'Tomorrow' : `In ${diff} days` };
 };
 
-type Props = { rules: RecurringTransaction[]; onChange: (rules: RecurringTransaction[]) => void; scheduleUndo: (message: string, undo: () => void, commit: () => Promise<void>, failureMessage: string) => void; onUnauthorized: () => void };
-export function RecurringPanel({ rules, onChange, scheduleUndo, onUnauthorized }: Props) {
+type Props = { rules: RecurringTransaction[]; onSaved: (rule: RecurringTransaction) => void; onChange: (changes: Change[], message?: string) => Promise<void>; onUnauthorized: () => void };
+export function RecurringPanel({ rules, onSaved, onChange, onUnauthorized }: Props) {
   const [form, setForm] = useState<FormState | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [error, setError] = useState('');
@@ -35,29 +37,19 @@ export function RecurringPanel({ rules, onChange, scheduleUndo, onUnauthorized }
     const amount = Number(form?.amount);
     const dayOfMonth = Number(form?.dayOfMonth);
     if (!form || !Number.isFinite(amount) || amount <= 0 || !Number.isInteger(dayOfMonth) || dayOfMonth < 1 || dayOfMonth > 31 || !form.startDate) { setError('Enter a valid amount, start date, and day from 1 to 31.'); return; }
-    const payload: NewRecurringTransaction = { amount, type: form.type, category: form.category, note: form.note.trim() || undefined, dayOfMonth, startDate: form.startDate, endDate: form.endDate || null };
-    try {
-      if (editingId) {
-        const rule = rules.find((item) => item.id === editingId); if (!rule) return;
-        const optimistic = { ...rule, ...payload, amount: amount.toFixed(2), updatedAt: new Date().toISOString() };
-        onChange(rules.map((item) => item.id === editingId ? optimistic : item)); setForm(null); setEditingId(null); setError('');
-        scheduleUndo('Bill updated', () => onChange(rules), async () => { const saved = await updateRecurring(editingId, payload); onChange(rules.map((item) => item.id === editingId ? saved : item)); }, 'Could not save bill');
-        return;
-      }
-      const saved = await createRecurring(payload);
-      onChange(editingId ? rules.map((rule) => rule.id === editingId ? saved : rule) : [...rules, saved].sort((left, right) => left.dayOfMonth - right.dayOfMonth));
+    const payload: NewRecurringTransaction = { amount, type: form.type, category: form.category, note: form.note.trim(), dayOfMonth, startDate: form.startDate, endDate: form.endDate || null };
+    if (editingId) {
       setForm(null); setEditingId(null); setError('');
+      await onChange([{ operation: 'update-bill', transactionId: editingId, payload }], 'Bill updated');
+      return;
+    }
+    try {
+      await inTurn(async () => onSaved(await createRecurring(payload)));
+      setForm(null); setError('');
     } catch (caught) { if (caught instanceof ApiError && caught.status === 401) { onUnauthorized(); return; } setError(`Could not save bill: ${caught instanceof Error ? caught.message : 'save failed'}`); setRetry(() => () => submit({ preventDefault() {} } as FormEvent)); }
   };
-
-  const toggle = async (rule: RecurringTransaction) => {
-    try { const updated = await updateRecurring(rule.id, { active: !rule.active }); onChange(rules.map((item) => item.id === rule.id ? updated : item)); }
-    catch (caught) { if (caught instanceof ApiError && caught.status === 401) { onUnauthorized(); return; } setError(`Could not update bill: ${caught instanceof Error ? caught.message : 'save failed'}`); setRetry(() => () => toggle(rule)); }
-  };
-  const remove = async (rule: RecurringTransaction) => {
-    onChange(rules.filter((item) => item.id !== rule.id));
-    scheduleUndo('Bill deleted', () => onChange(rules), async () => { await deleteRecurring(rule.id); }, 'Could not delete bill');
-  };
+  const toggle = (rule: RecurringTransaction) => onChange([{ operation: 'update-bill', transactionId: rule.id, payload: { active: !rule.active } }]);
+  const remove = (rule: RecurringTransaction) => onChange([{ operation: 'delete-bill', transactionId: rule.id }], 'Bill deleted');
 
   return <section className="recurring-panel">
     <div className="panel-title-row"><div><p className="quiet-label">Recurring</p><h2>Bills & subscriptions</h2></div><button className="pill-button add-recurring" type="button" onClick={() => { setForm(emptyForm()); setEditingId(null); setError(''); }}><Icon name="plus" size={16} />Add</button></div>

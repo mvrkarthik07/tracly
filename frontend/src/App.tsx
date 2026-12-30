@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { ApiError, getRecurring, getTransactions, getWeeklyReports, logout, type RecurringTransaction, type Transaction, type WeeklyReport } from './api/client';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ApiError, getRecurring, getTransactionChanges, logout, type RecurringTransaction, type Transaction } from './api/client';
 import { Dashboard } from './components/Dashboard';
 import { LandingScreen } from './components/LandingScreen';
-import { useSync } from './hooks/useSync';
-import { clearDashboardCache, clearFinanceApiCache, getDashboardCache, setDashboardCache } from './db/dashboardCache';
+import { inTurn, useSync } from './hooks/useSync';
+import { changesQuery, clearDashboardCache, clearLegacyData, getDashboardCache, mergeChanges, setDashboardCache, type DashboardCache } from './db/dashboardCache';
+import { applyToBills, applyToTransactions, localId } from './db/offlineQueue';
 import { Icon } from './components/Icon';
 
 function InstallPrompt() {
@@ -13,52 +14,75 @@ function InstallPrompt() {
   return <div className="install-prompt"><span>Keep tracly close.</span><button onClick={() => { void prompt.prompt(); setPrompt(null); }}>Install app</button><button className="icon-button" aria-label="Dismiss install prompt" onClick={() => setPrompt(null)}><Icon name="close" /></button></div>;
 }
 
+const empty: DashboardCache = { transactions: [], recurring: [] };
+const upsert = <T extends { id: string }>(rows: T[], id: string, row?: T) => !row ? rows.filter((item) => item.id !== id) : rows.some((item) => item.id === id) ? rows.map((item) => item.id === id ? row : item) : [row, ...rows];
+
 export default function App() {
   const [authStatus, setAuthStatus] = useState<'booting' | 'locked' | 'unlocked'>('booting');
-  const [transactions, setTransactions] = useState<Transaction[]>([]);
-  const [reports, setReports] = useState<WeeklyReport[]>([]);
-  const [recurring, setRecurring] = useState<RecurringTransaction[]>([]);
+  const [server, setServer] = useState<DashboardCache>(empty);
   const [syncing, setSyncing] = useState(false);
   const [loadError, setLoadError] = useState('');
-  const requestEpoch = useRef(0);
-  const replaceSynced = useCallback((clientId: string, transaction: Transaction) => setTransactions((items) => items.map((item) => item.clientId === clientId || item.id === clientId ? transaction : item)), []);
-  const lock = useCallback(async () => { requestEpoch.current++; setAuthStatus('locked'); setTransactions([]); setReports([]); setRecurring([]); await Promise.all([clearDashboardCache(), clearFinanceApiCache()]); }, []);
-  const sync = useSync(replaceSynced, authStatus === 'unlocked', () => { void lock(); });
-  const refreshDashboard = useCallback(async () => {
-    const epoch = requestEpoch.current;
+  const serverRef = useRef(server);
+  // Goes up on every lock, so an answer that arrives afterwards is dropped.
+  const session = useRef({ epoch: 0, unlocked: false });
+  const updateServer = useCallback((next: DashboardCache) => {
+    serverRef.current = next; setServer(next);
+    if (session.current.unlocked) void setDashboardCache(next);
+  }, []);
+  const lock = useCallback(() => {
+    session.current = { epoch: session.current.epoch + 1, unlocked: false };
+    setAuthStatus('locked'); updateServer(empty); setLoadError('');
+    void clearDashboardCache(); clearLegacyData();
+  }, [updateServer]);
+  const saveBill = useCallback((id: string, rule?: RecurringTransaction) => {
+    if (session.current.unlocked) updateServer({ ...serverRef.current, recurring: upsert(serverRef.current.recurring, id, rule) });
+  }, [updateServer]);
+  const sync = useSync(authStatus === 'unlocked', {
+    onResult: (bill: boolean, id: string, row?: Transaction | RecurringTransaction) => {
+      if (bill) saveBill(id, row as RecurringTransaction | undefined);
+      else if (session.current.unlocked) updateServer({ ...serverRef.current, transactions: upsert(serverRef.current.transactions, id, row as Transaction | undefined) });
+    },
+    resolveId: (id) => serverRef.current.transactions.find(({ clientId }) => clientId && localId(clientId) === id)?.id,
+    onUnauthorized: lock,
+  });
+  const refresh = useCallback(() => inTurn(async () => {
+    const { epoch, unlocked } = session.current;
+    if (!unlocked) return;
     setSyncing(true);
     try {
-      const [nextTransactions, nextReports, nextRecurring] = await Promise.all([getTransactions(), getWeeklyReports(8), getRecurring()]);
-      if (epoch !== requestEpoch.current) return;
-      setTransactions(nextTransactions); setReports(nextReports); setRecurring(nextRecurring);
-      await setDashboardCache({ transactions: nextTransactions, reports: nextReports, recurring: nextRecurring }); setLoadError('');
+      const { cursor } = serverRef.current;
+      const [changes, recurring] = await Promise.all([getTransactionChanges(changesQuery(serverRef.current)), getRecurring()]);
+      if (epoch !== session.current.epoch) return;
+      let merged = mergeChanges(serverRef.current.transactions, cursor, changes);
+      if (!merged) {
+        const everything = await getTransactionChanges(null);
+        if (epoch !== session.current.epoch) return;
+        merged = everything.transactions;
+      }
+      updateServer({ transactions: merged, recurring, cursor: changes.cursor }); setLoadError('');
     } catch (error) {
-      if (epoch !== requestEpoch.current) return;
-      if (error instanceof ApiError && error.status === 401) await lock();
-      else setLoadError(navigator.onLine ? 'Could not sync. Your saved data is still available; try again.' : 'Offline. Showing saved data.');
+      if (epoch !== session.current.epoch) return;
+      if (error instanceof ApiError && error.status === 401) lock();
+      else setLoadError(navigator.onLine ? 'Could not sync. Your saved data is still here.' : 'Offline. Showing saved data.');
     } finally { setSyncing(false); }
-  }, [lock]);
+  }), [lock, updateServer]);
+  const { reload } = sync;
+  const unlock = useCallback(async (cached?: DashboardCache) => {
+    const { epoch } = session.current;
+    await reload();
+    if (epoch !== session.current.epoch) return;
+    session.current = { epoch, unlocked: true };
+    updateServer(cached ?? empty); setLoadError(''); setAuthStatus('unlocked'); void refresh();
+  }, [reload, refresh, updateServer]);
   useEffect(() => {
-    let active = true;
-    void getDashboardCache().then((cached) => {
-      if (!active) return;
-      if (!cached) { setAuthStatus('locked'); return; }
-      setTransactions(cached.transactions); setReports(cached.reports); setRecurring(cached.recurring);
-      setAuthStatus('unlocked'); void refreshDashboard();
-    }).catch(() => { if (active) setAuthStatus('locked'); });
-    return () => { active = false; };
-  }, [refreshDashboard]);
-  useEffect(() => { if (authStatus === 'unlocked') void setDashboardCache({ transactions, reports, recurring }); }, [authStatus, transactions, reports, recurring]);
-  const handleAuthenticated = useCallback(async () => {
-    const cached = await getDashboardCache();
-    if (cached) { setTransactions(cached.transactions); setReports(cached.reports); setRecurring(cached.recurring); }
-    setLoadError(''); setAuthStatus('unlocked'); void refreshDashboard();
-  }, [refreshDashboard]);
-  const addOptimistic = (transaction: Transaction) => setTransactions((items) => [transaction, ...items]);
-  const handleLogout = async () => { await logout().catch(() => undefined); await lock(); };
+    clearLegacyData();
+    void getDashboardCache().then((cached) => { if (cached) return unlock(cached); setAuthStatus('locked'); }).catch(() => setAuthStatus('locked'));
+  }, [unlock]);
+  const transactions = useMemo(() => applyToTransactions(server.transactions, sync.queue), [server.transactions, sync.queue]);
+  const recurring = useMemo(() => applyToBills(server.recurring, sync.queue), [server.recurring, sync.queue]);
   if (authStatus === 'booting') return <div className="loading-screen">Opening tracly…</div>;
-  if (authStatus === 'locked') return <><LandingScreen initialError={loadError} onLogin={() => void handleAuthenticated()} /><InstallPrompt /></>;
-  return <><Dashboard transactions={transactions} recurring={recurring} syncing={syncing} syncError={loadError || sync.error} onAdd={addOptimistic} onQueued={() => void sync.flush()} onRefresh={() => { void refreshDashboard(); void sync.flush(true); }} onRecurringChange={setRecurring} pendingCount={sync.pendingCount} failedCount={sync.failedCount} onLogout={() => void handleLogout()} /><InstallPrompt /></>;
+  if (authStatus === 'locked') return <><LandingScreen initialError={loadError} onLogin={() => void unlock()} /><InstallPrompt /></>;
+  return <><Dashboard transactions={transactions} recurring={recurring} syncing={syncing} syncError={loadError || sync.error} onQueueChange={async () => { await sync.reload(); void sync.flush(); }} onRefresh={() => { void sync.flush(true); void refresh(); }} onBillSaved={(rule) => saveBill(rule.id, rule)} pendingCount={sync.pending} failedCount={sync.failed} onUnauthorized={lock} onLock={() => { lock(); logout(); }} /><InstallPrompt /></>;
 }
 
 declare global { interface BeforeInstallPromptEvent extends Event { prompt: () => Promise<void>; userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>; } }

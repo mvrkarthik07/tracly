@@ -2,15 +2,15 @@ import { FormEvent, useEffect, useState } from 'react';
 import type { NewTransaction, Transaction } from '../api/client';
 import type { Category } from '../constants/categories';
 import { CategoryChips } from './CategoryChips';
-import { enqueueTransaction } from '../db/offlineQueue';
+import { enqueue } from '../db/offlineQueue';
 import { guessQuickAddCategory, parseQuickAdd, QuickAddError } from '../utils/quickAddParser';
 import { singaporeDay } from '../utils/spending';
 import { Icon } from './Icon';
 
-type Props = { transactions: Transaction[]; onOptimistic: (transaction: Transaction) => void; onQueued: () => void };
+type Props = { transactions: Transaction[]; onAdded: () => void };
 const singaporeToday = () => singaporeDay(new Date());
 
-export function QuickAdd({ transactions, onOptimistic, onQueued }: Props) {
+export function QuickAdd({ transactions, onAdded }: Props) {
   const [value, setValue] = useState('');
   const [error, setError] = useState('');
   const [retryable, setRetryable] = useState(false);
@@ -39,10 +39,9 @@ export function QuickAdd({ transactions, onOptimistic, onQueued }: Props) {
       const clientId = crypto.randomUUID();
       const occurredAt = new Date(`${date}T12:00:00+08:00`).toISOString();
       const payload: NewTransaction = { ...parsed, category, clientId, occurredAt };
-      await enqueueTransaction(payload);
-      onOptimistic({ id: `local-${clientId}`, ...payload, amount: payload.amount.toFixed(2), note: payload.note ?? null, occurredAt, createdAt: occurredAt, updatedAt: occurredAt, clientId, needsReview: false });
+      await enqueue([{ operation: 'create', payload }]);
       setValue(''); setSelectedCategory(null); setError(''); setRetryable(false);
-      onQueued();
+      onAdded();
     } catch (caught) { setRetryable(true); setError(`Could not save payment: ${caught instanceof Error ? caught.message : 'save failed'}`); }
   };
   const handleInput = (nextValue: string) => {
