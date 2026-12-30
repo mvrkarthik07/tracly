@@ -19,6 +19,10 @@ services:
         sync: false
       - key: CRON_SECRET
         generateValue: true
+      - key: INGEST_SECRET
+        sync: false
+      - key: OWNER_NAME
+        sync: false
 
 databases:
   - name: finance-tracker-db

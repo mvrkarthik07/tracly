@@ -14,7 +14,7 @@ Requirements: Node 20+ and npm. The backend uses Prisma migrations against the s
    cp backend/.env.example backend/.env
    ```
 
-   Set all backend variables from `backend/.env.example`: `DATABASE_URL` should be the Render External Database URL, while `JWT_SECRET`, `CRON_SECRET`, `FRONTEND_ORIGIN`, and `PORT` should be set for this environment. Add a bcrypt-compatible `PASSWORD_HASH`. Generate a hash without putting the plaintext in source control:
+   Set all backend variables from `backend/.env.example`: `DATABASE_URL` should be the Render External Database URL, while `JWT_SECRET`, `CRON_SECRET`, `FRONTEND_ORIGIN`, and `PORT` should be set for this environment. Add a bcrypt-compatible `PASSWORD_HASH`, `INGEST_SECRET` (a random secret shared only with Apps Script), and `OWNER_NAME` (the account owner's full name, used to classify matching PayNow recipients as income). Generate a hash without putting the plaintext in source control:
 
    ```bash
    cd backend
@@ -23,12 +23,11 @@ Requirements: Node 20+ and npm. The backend uses Prisma migrations against the s
 
    Copy only the resulting hash into `PASSWORD_HASH`.
 
-3. Install and migrate the backend:
+3. Install and start the backend. Development and production share a database: do not run `prisma migrate dev`, `migrate reset`, or `db push`. Commit hand-written migration SQL and let Render apply it with `prisma migrate deploy` during deployment.
 
    ```bash
    cd backend
    npm install
-   npx prisma migrate dev
    npm run dev
    ```
 
@@ -70,10 +69,20 @@ Create a Vercel project rooted at `frontend/`. The included `vercel.json` uses `
 
 Set `VITE_API_BASE_URL` from `frontend/.env.example` to the public Render backend URL, for example `https://finance-tracker-api.onrender.com`. Because authentication uses cookies, the Render `FRONTEND_ORIGIN` must match the Vercel production origin exactly. Vercel preview URLs are intentionally not allowed by CORS; deploy previews will fail API requests by design until you explicitly choose to allow them.
 
+## Gmail alert import
+
+Set `INGEST_SECRET` and `OWNER_NAME` on the Render backend. The ingest endpoint accepts only `unialerts@uobgroup.com` and stores imported transactions for review.
+
+1. Open `scripts/gmail-ingest.gs` in a new Google Apps Script project and save it.
+2. In **Project Settings → Script properties**, add `INGEST_URL` as `https://<your-render-host>/api/ingest/email` and `INGEST_SECRET` with the same value configured on Render.
+3. Run `installIngestTrigger` once and approve Gmail and external request access. It creates the 15-minute trigger.
+4. Review imported messages in tracly. Apps Script records processed Gmail message IDs for 14 days; threads with unrecognized allowed-sender messages get the `tracly-unparsed` label.
+
 ## API overview
 
 - `POST /api/auth/login` — password login and 30-day httpOnly JWT cookie.
 - `GET|POST /api/transactions` — list and idempotent transaction creation.
+- `POST /api/ingest/email` — secret-authenticated Gmail import.
 - `PATCH|DELETE /api/transactions/:id` — edit or remove a transaction.
 - `GET /api/analytics/summary?range=week|month|ytd` — totals and daily/category data.
 - `GET /api/reports/weekly` and `/api/reports/weekly/latest` — generated reports.
