@@ -1,56 +1,41 @@
-@import '@fontsource/inter/400.css';
-@import '@fontsource/inter/500.css';
-@import '@fontsource/inter/600.css';
-@import '@fontsource/inter/700.css';
-@import '@fontsource/geist-mono/500.css';
-@import '@fontsource/geist-mono/600.css';
+@import '@fontsource-variable/geist';
 
 :root,
-[data-theme="light"] {
-  --background: 0 0% 100%;
-  --foreground: 240 10% 3.9%;
-  --card: 0 0% 100%;
-  --card-foreground: 240 10% 3.9%;
-  --muted: 240 4.8% 95.9%;
-  --muted-foreground: 240 3.8% 46.1%;
-  --border: 240 5.9% 90%;
-  --primary: 240 5.9% 10%;
-  --primary-foreground: 0 0% 98%;
-  --ring: 240 5.9% 10%;
-  --positive: 152 44% 36%;
-  --negative: 4 46% 47%;
-  --shadow: 0 1px 3px rgba(0, 0, 0, 0.06), 0 8px 24px rgba(0, 0, 0, 0.04);
-  --font-body: -apple-system, BlinkMacSystemFont, 'Inter', system-ui, sans-serif;
-  --font-mono: 'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  --text-xs: 11px;
-  --text-sm: 13px;
-  --text-base: 15px;
-  --text-lg: 17px;
-  --text-xl: 22px;
-  --text-hero-mobile: 64px;
-  --text-hero-desktop: 72px;
-  --stack-gap: 24px;
-  --radius: 16px;
+[data-theme="dark"] {
+  color-scheme: dark;
+  --background: #000000;
+  --card: #0E0E0E;
+  --raised: #1A1A1A;
+  --hairline: #222222;
+  --text: #FAFAFA;
+  --secondary: #A1A1A1;
+  --muted: #2E2E2E;
+  --teal: #12A594;
+  --red: #EF5350;
+  --button-bg: #000000;
+  --button-text: #FAFAFA;
+  --font: 'Geist Variable', Geist, system-ui, sans-serif;
 }
 
-[data-theme="dark"] {
-  --background: 0 0% 0%;
-  --foreground: 0 0% 98%;
-  --card: 240 6% 10%;
-  --card-foreground: 0 0% 98%;
-  --muted: 240 3.7% 15.9%;
-  --muted-foreground: 240 5% 64.9%;
-  --border: 240 3.7% 15.9%;
-  --primary: 0 0% 98%;
-  --primary-foreground: 240 5.9% 10%;
-  --ring: 240 4.9% 83.9%;
-  --positive: 142 69% 58%;
-  --negative: 0 91% 71%;
-  --shadow: 0 1px 3px rgba(0, 0, 0, 0.4), 0 8px 32px rgba(0, 0, 0, 0.5);
+[data-theme="light"] {
+  color-scheme: light;
+  --background: #F4F4F4;
+  --card: #FFFFFF;
+  --raised: #F0F0F0;
+  --hairline: #E5E5E5;
+  --text: #151515;
+  --secondary: #666666;
+  --muted: #D8D8D8;
+  --teal: #12A594;
+  --red: #EF5350;
+  --button-bg: #000000;
+  --button-text: #FFFFFF;
 }
 
 * { box-sizing: border-box; }
-html { background: hsl(var(--background)); }
-body { margin: 0; min-width: 320px; background: hsl(var(--background)); color: hsl(var(--foreground)); font-family: var(--font-body); }
-button, input { font: inherit; }
-button { cursor: pointer; }
+html { min-width: 320px; background: var(--background); scroll-behavior: smooth; }
+body { min-width: 320px; min-height: 100vh; margin: 0; overflow-x: hidden; background: var(--background); color: var(--text); font-family: var(--font); font-size: .9375rem; font-weight: 400; font-variant-numeric: tabular-nums; }
+button, input, select { font: inherit; }
+button { color: inherit; cursor: pointer; }
+button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, svg:focus-visible { outline: 2px solid var(--secondary); outline-offset: 3px; }
+::selection { background: var(--raised); color: var(--text); }

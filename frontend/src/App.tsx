@@ -1,16 +1,16 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, getRecurring, getTransactions, getWeeklyReports, logout, type RecurringTransaction, type Transaction, type WeeklyReport } from './api/client';
 import { Dashboard } from './components/Dashboard';
 import { LandingScreen } from './components/LandingScreen';
 import { useSync } from './hooks/useSync';
 import { clearDashboardCache, clearFinanceApiCache, getDashboardCache, setDashboardCache } from './db/dashboardCache';
-import { aggregateTransactions, singaporePeriodStart } from './utils/summary';
+import { Icon } from './components/Icon';
 
 function InstallPrompt() {
   const [prompt, setPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   useEffect(() => { const onPrompt = (event: Event) => { event.preventDefault(); setPrompt(event as BeforeInstallPromptEvent); }; window.addEventListener('beforeinstallprompt', onPrompt); return () => window.removeEventListener('beforeinstallprompt', onPrompt); }, []);
   if (!prompt) return null;
-  return <div className="install-prompt"><span>Keep tracly close.</span><button onClick={() => { void prompt.prompt(); setPrompt(null); }}>Install app</button><button className="dismiss" onClick={() => setPrompt(null)}>×</button></div>;
+  return <div className="install-prompt"><span>Keep tracly close.</span><button onClick={() => { void prompt.prompt(); setPrompt(null); }}>Install app</button><button className="icon-button" aria-label="Dismiss install prompt" onClick={() => setPrompt(null)}><Icon name="close" /></button></div>;
 }
 
 export default function App() {
@@ -56,11 +56,9 @@ export default function App() {
   }, [refreshDashboard]);
   const addOptimistic = (transaction: Transaction) => setTransactions((items) => [transaction, ...items]);
   const handleLogout = async () => { await logout().catch(() => undefined); await lock(); };
-  const now = new Date();
-  const summaries = useMemo(() => ({ week: aggregateTransactions(transactions, singaporePeriodStart(now, 'week'), now), month: aggregateTransactions(transactions, singaporePeriodStart(now, 'month'), now) }), [transactions]);
   if (authStatus === 'booting') return <div className="loading-screen">Opening tracly…</div>;
   if (authStatus === 'locked') return <><LandingScreen initialError={loadError} onLogin={() => void handleAuthenticated()} /><InstallPrompt /></>;
-  return <><Dashboard transactions={transactions} recurring={recurring} reports={reports} summary={summaries.month} weekSummary={summaries.week} report={reports[0] ?? null} syncing={syncing} syncError={loadError} onAdd={addOptimistic} onQueued={() => void sync.flush()} onRefresh={() => void refreshDashboard()} onRecurringChange={setRecurring} pendingCount={sync.pendingCount} failedCount={sync.failedCount} onLogout={() => void handleLogout()} /><InstallPrompt /></>;
+  return <><Dashboard transactions={transactions} recurring={recurring} syncing={syncing} syncError={loadError || sync.error} onAdd={addOptimistic} onQueued={() => void sync.flush()} onRefresh={() => { void refreshDashboard(); void sync.flush(true); }} onRecurringChange={setRecurring} pendingCount={sync.pendingCount} failedCount={sync.failedCount} onLogout={() => void handleLogout()} /><InstallPrompt /></>;
 }
 
 declare global { interface BeforeInstallPromptEvent extends Event { prompt: () => Promise<void>; userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>; } }

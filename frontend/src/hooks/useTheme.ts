@@ -3,10 +3,10 @@ import { useEffect, useState } from 'react';
 export type Theme = 'light' | 'dark';
 
 const getInitialTheme = (): Theme => {
-  if (typeof window === 'undefined') return 'light';
+  if (typeof window === 'undefined') return 'dark';
   const storedTheme = window.localStorage.getItem('theme');
   if (storedTheme === 'light' || storedTheme === 'dark') return storedTheme;
-  return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  return 'dark';
 };
 
 export const useTheme = () => {

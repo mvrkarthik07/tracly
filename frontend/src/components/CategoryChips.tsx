@@ -1,6 +1,10 @@
 import { useMemo } from 'react';
 import type { Transaction } from '../api/client';
 import { CATEGORIES, type Category } from '../constants/categories';
+import { Icon, type IconName } from './Icon';
+
+const labels: Record<Category, string> = { FOOD: 'Food', TRANSPORT: 'Transport', BILLS: 'Bills', SHOPPING: 'Shopping', ENTERTAINMENT: 'Fun', HEALTH: 'Health', INCOME: 'Income', OTHER: 'Other' };
+const icons: Record<Category, IconName> = { FOOD: 'food', TRANSPORT: 'transport', BILLS: 'bills', SHOPPING: 'shopping', ENTERTAINMENT: 'entertainment', HEALTH: 'health', INCOME: 'income', OTHER: 'other' };
 
 type Props = { selectedCategory: Category | null; onSelect: (category: Category) => void; transactions?: Transaction[]; categories?: readonly Category[] };
 
@@ -18,5 +22,5 @@ export function CategoryChips({ selectedCategory, onSelect, transactions = [], c
     return mostUsed.length >= 5 ? mostUsed.slice(0, 5) : [...CATEGORIES];
   }, [categories, transactions]);
 
-  return <div className="category-chips" aria-label="Transaction category"><span className="category-chip-label">CATEGORY</span>{chipCategories.map((category) => <button type="button" className={`category-chip${selectedCategory === category ? ' selected' : ''}`} key={category} onClick={() => onSelect(category)}>{category}</button>)}</div>;
+  return <div className="category-chips" aria-label="Transaction category">{chipCategories.map((category) => <button type="button" className={`category-chip${selectedCategory === category ? ' selected' : ''}`} key={category} onClick={() => onSelect(category)}><Icon name={icons[category]} size={16} />{labels[category]}</button>)}</div>;
 }

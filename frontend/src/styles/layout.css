@@ -1,19 +1,48 @@
-.app-shell, .topbar, .content {
-  width: 100%;
-  max-width: none;
-  margin: 0 auto;
+#root { min-height: 100vh; }
+.app-frame { min-height: 100vh; }
+.dashboard-shell { min-height: 100vh; padding-bottom: calc(80px + env(safe-area-inset-bottom)); }
+.topbar { height: 68px; padding: 0 20px; display: flex; align-items: center; justify-content: space-between; }
+.content-area { width: min(100%, 1360px); margin: 0 auto; padding: 8px 16px 32px; }
+.dashboard-grid, .main-column, .side-column { min-width: 0; display: grid; gap: 12px; }
+.dashboard-grid { grid-template-columns: minmax(0, 1fr); }
+.mobile-nav { position: fixed; z-index: 20; inset: auto 0 0; min-height: calc(72px + env(safe-area-inset-bottom)); padding: 8px 12px calc(8px + env(safe-area-inset-bottom)); display: grid; grid-template-columns: repeat(4, 1fr); align-items: center; background: color-mix(in srgb, var(--background) 92%, transparent); backdrop-filter: blur(18px); }
+.desktop-rail { display: none; }
+.modal-backdrop { position: fixed; z-index: 30; inset: 0; max-height: 100dvh; display: grid; align-items: end; padding: 8px 12px env(safe-area-inset-bottom); background: rgb(0 0 0 / .68); }
+.add-modal { width: min(100%, 520px); max-height: calc(100dvh - env(safe-area-inset-top) - 8px); overflow-y: auto; overscroll-behavior: contain; margin: 0 auto; padding: 20px 20px max(20px, env(safe-area-inset-bottom)); border-radius: 20px 20px 8px 8px; }
+.panel-title-row, .spending-heading, .modal-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.spending-heading { flex-direction: column; }
+.dashboard-grid > *, .main-column > *, .side-column > * { min-width: 0; }
+
+@media (min-width: 720px) {
+  .dashboard-shell { padding-bottom: 24px; }
+  .content-area { padding: 12px 24px 40px; }
+  .dashboard-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
+  .main-column { display: contents; }
+  .spending-card { grid-column: 1 / -1; }
+  .daily-card { grid-column: 1; }
+  .side-column { grid-column: 2; grid-row: 2; }
+  .mobile-nav { display: none; }
+  .spending-heading { flex-direction: row; align-items: flex-start; }
+  .period-switch { align-self: flex-start; }
+  .modal-backdrop { align-items: center; }
+  .add-modal { border-radius: 20px; }
 }
 
-@media (min-width: 640px) {
-  .app-shell, .topbar, .content { max-width: 720px; }
+@media (min-width: 1080px) {
+  .app-frame { display: grid; grid-template-columns: 72px minmax(0, 1fr); }
+  .desktop-rail { position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 20px 8px; border-right: 1px solid var(--hairline); }
+  .dashboard-shell { min-width: 0; }
+  .topbar { padding-inline: 32px; }
+  .content-area { padding: 12px 32px 48px; }
+  .dashboard-grid { grid-template-columns: minmax(0, 1fr) 380px; }
+  .main-column { display: grid; grid-column: 1; grid-row: 1; align-content: start; }
+  .side-column { grid-column: 2; grid-row: 1; }
+  .spending-card { grid-column: auto; }
+  .daily-card { grid-column: auto; }
 }
 
-@media (min-width: 1024px) {
-  .app-shell, .topbar, .content { max-width: 960px; }
-}
-
-@media (min-width: 1200px) {
-  .app-shell { max-width: none; }
-  .topbar { max-width: 100%; }
-  .content { max-width: 100%; padding-inline: clamp(24px, 3vw, 64px); }
+@media (max-width: 719px) and (orientation: landscape) {
+  .mobile-nav { min-height: calc(60px + env(safe-area-inset-bottom)); grid-template-columns: repeat(4, minmax(54px, 80px)); justify-content: center; }
+  .dashboard-shell { padding-bottom: calc(68px + env(safe-area-inset-bottom)); }
+  .modal-backdrop { align-items: center; overflow-y: auto; }
 }
