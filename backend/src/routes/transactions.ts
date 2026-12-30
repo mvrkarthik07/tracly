@@ -45,6 +45,25 @@ export const createTransactionsRouter = (database: PrismaClient = prisma) => {
   }
   });
 
+  // Everything written since `since`. `known` is how many rows created before `since` the client holds:
+  // if the server has a different number, some were deleted, and `ids` lists the rows that remain.
+  transactionsRouter.get('/changes', async (req, res, next) => {
+  try {
+    const since = parseDate(req.query.since);
+    // One minute of overlap covers writes that were still being committed.
+    const cursor = new Date(Date.now() - 60_000).toISOString();
+    const [transactions, remaining] = await database.$transaction([
+      database.transaction.findMany({ where: since ? { updatedAt: { gte: since } } : {}, orderBy: { occurredAt: 'desc' } }),
+      database.transaction.count({ where: since ? { createdAt: { lt: since } } : {} }),
+    ], { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
+    const deleted = since && remaining !== Number(req.query.known);
+    const ids = deleted ? (await database.transaction.findMany({ select: { id: true } })).map(({ id }) => id) : undefined;
+    res.json({ transactions: transactions.map(serializeTransaction), ids, cursor });
+  } catch (error) {
+    next(error);
+  }
+  });
+
   transactionsRouter.post('/', async (req, res, next) => {
   try {
     const amount = parseAmount(req.body?.amount);

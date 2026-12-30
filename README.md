@@ -43,6 +43,10 @@ Requirements: Node 20+ and npm. The backend uses Prisma migrations against the s
 
 Open http://localhost:5173. The API health check is at http://localhost:4000/health.
 
+## Tests
+
+`npm test` in `backend/` and `frontend/`. The database tests are skipped unless `TEST_DATABASE_URL` points at a throwaway Postgres on this computer with the migrations applied; they delete every row in it.
+
 ## Production builds
 
 ```bash
@@ -82,6 +86,7 @@ Set `INGEST_SECRET`, `OWNER_NAME`, and optionally `IGNORE_COUNTERPARTIES` on the
 
 - `POST /api/auth/login` — password login and 30-day httpOnly JWT cookie.
 - `GET|POST /api/transactions` — list and idempotent transaction creation.
+- `GET /api/transactions/changes?since=&known=` — only rows written since the last cursor, plus the remaining IDs when something was deleted.
 - `POST /api/ingest/email` — secret-authenticated Gmail import.
 - `PATCH|DELETE /api/transactions/:id` — edit or remove a transaction.
 - `GET /api/analytics/summary?range=week|month|ytd` — totals and daily/category data.
