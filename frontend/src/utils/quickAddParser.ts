@@ -12,7 +12,9 @@ type ParsedQuickAdd = Omit<NewTransaction, 'clientId' | 'category'> & { category
 
 export const parseQuickAdd = (input: string): ParsedQuickAdd => {
   const trimmed = input.trim();
-  const match = trimmed.match(/(?:^|\s)([+-]?)(\$?)(\d+(?:\.\d{1,2})?)(?=\s|$)/);
+  const numbers = [...trimmed.matchAll(/(?:^|\s)([+-]?)(\$?)(\d+(?:\.\d{1,2})?)(?=\s|$)/g)];
+  // "2 coffees 5.60" is $5.60: a number written as money wins over a plain count.
+  const match = numbers.find(([text, sign, dollar]) => sign || dollar || text.includes('.')) ?? numbers[0];
   if (!match) throw new QuickAddError('Add an amount, like “12.50 lunch” or “lunch 12.50”.');
   const amount = Number(match[3]);
   if (!Number.isFinite(amount) || amount <= 0) throw new QuickAddError('Enter an amount greater than zero.');

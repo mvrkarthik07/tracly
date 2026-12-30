@@ -29,3 +29,10 @@ test('category can be guessed before an amount is complete', () => {
   assert.equal(guessQuickAddCategory('lunch'), 'FOOD');
   assert.equal(guessQuickAddCategory('metro fare'), 'TRANSPORT');
 });
+
+test('a count in the name is not taken as the amount', () => {
+  for (const [input, amount, note] of [['2 coffees 5.60', 5.6, '2 coffees'], ['lunch for 2 $18', 18, 'lunch for 2'], ['12 lunch', 12, 'lunch'], ['5.60 2 coffees', 5.6, '2 coffees']] as const) {
+    const parsed = parseQuickAdd(input);
+    assert.deepEqual([parsed.amount, parsed.note], [amount, note]);
+  }
+});
