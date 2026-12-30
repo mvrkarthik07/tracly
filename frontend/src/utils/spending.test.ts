@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { Transaction } from '../api/client.ts';
-import { buildSpendingModel, dailyBarHeights, singaporeDay, type SpendingPeriod } from './spending.ts';
+import { buildSpendingModel as build, dailyBarHeights, indexSpending, singaporeDay, type SpendingPeriod } from './spending.ts';
+
+const buildSpendingModel = (transactions: Transaction[], now: Date, period: SpendingPeriod, category?: string) => build(indexSpending(transactions), now, period, category);
 
 const tx = (id: string, date: string, amount: number, category = 'FOOD'): Transaction => ({ id, amount: amount.toFixed(2), type: 'EXPENSE', category, note: null, occurredAt: date, createdAt: date, updatedAt: date, clientId: id, needsReview: false });
 
@@ -45,7 +47,7 @@ test('without earlier history, forecast uses current daily pace and hides usual'
   assert.equal(model.historyCount, 0);
   assert.equal(model.spent, 60);
   assert.equal(model.forecast, 900);
-  assert.equal(model.status, 'usual');
+  assert.equal(model.status, null);
 });
 
 test('outlier bar heights cap at three times the upper quartile', () => {
@@ -60,4 +62,39 @@ test('every spending period computes a range', () => {
     const model = buildSpendingModel([], new Date('2026-12-31T17:00:00Z'), period);
     assert.ok(model.start <= model.today && model.today <= model.end);
   }
+});
+
+const rent = (day: string) => ['2026-08', '2026-09', '2026-10', '2026-11', '2026-12'].map((month) => tx(month, `${month}-${day}T04:00:00Z`, 300, 'BILLS'));
+
+test('a bill paid once a month as always is within usual, with nothing more to come', () => {
+  const model = buildSpendingModel(rent('03'), new Date('2026-12-17T04:00:00Z'), 'Month', 'BILLS');
+  assert.equal(model.spent, 300);
+  assert.equal(model.forecast, 300);
+  assert.equal(model.status, 'usual');
+});
+
+test('a bill on day 31 counts towards usual in a shorter month', () => {
+  const transactions = [tx('oct', '2024-10-31T04:00:00Z', 300), tx('dec', '2024-12-31T04:00:00Z', 300), tx('jan', '2025-01-31T04:00:00Z', 300), tx('feb', '2025-02-28T04:00:00Z', 300)];
+  const model = buildSpendingModel(transactions, new Date('2025-02-28T05:00:00Z'), 'Month');
+  assert.equal(model.historyCount, 3);
+  assert.equal(model.usual?.[27], 200);
+});
+
+test('the forecast is always the end of the dotted line, and never below what is spent', () => {
+  const random = (() => { let seed = 11; return () => (seed = (seed * 16807) % 2147483647) / 2147483647; })();
+  for (let round = 0; round < 40; round++) {
+    const now = new Date(Date.UTC(2026, 11, 31) - Math.floor(random() * 300) * 86400000);
+    const transactions = Array.from({ length: Math.floor(random() * 60) }, (_, index) => tx(`${index}`, new Date(now.getTime() - random() * 500 * 86400000).toISOString(), random() * 90));
+    for (const period of ['Week', 'Month', 'Year'] as SpendingPeriod[]) {
+      const model = buildSpendingModel(transactions, now, period);
+      assert.equal(model.forecast, model.projected[model.projected.length - 1]);
+      assert.ok(model.forecast >= model.spent);
+      assert.equal(model.status === null, model.usual === null);
+    }
+  }
+});
+
+test('a row with an unreadable date or amount is skipped', () => {
+  const model = buildSpendingModel([tx('bad', 'not a date', 5), { ...tx('nan', '2026-12-01T04:00:00Z', 5), amount: 'x' }, tx('ok', '2026-12-01T04:00:00Z', 7)], new Date('2026-12-02T04:00:00Z'), 'Month');
+  assert.equal(model.spent, 7);
 });

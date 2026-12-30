@@ -3,7 +3,6 @@ import type { Category } from '../constants/categories';
 export type TxType = 'INCOME' | 'EXPENSE';
 export type Transaction = { id: string; amount: string; type: TxType; category: string; note: string | null; occurredAt: string; createdAt: string; updatedAt: string; clientId: string | null; needsReview: boolean };
 export type NewTransaction = { amount: number; type: TxType; category: string; note?: string; occurredAt?: string; clientId: string; needsReview?: boolean };
-export type AnalyticsSummary = { totalIncome: number; totalExpense: number; net: number; byCategory: { category: string; amount: number }[]; dailySeries: { date: string; income: number; expense: number }[] };
 export type WeeklyReport = { id: string; weekStart: string; weekEnd: string; totalIncome: number; totalExpense: number; net: number; byCategory: { category: string; amount: number }[]; topCategory: string | null; generatedAt: string };
 export type RecurringTransaction = { id: string; amount: string; type: TxType; category: Category; note: string | null; frequency: 'MONTHLY'; dayOfMonth: number; startDate: string; endDate: string | null; active: boolean; createdAt: string; updatedAt: string };
 export type NewRecurringTransaction = { amount: number; type: TxType; category: Category; note?: string; frequency?: 'MONTHLY'; dayOfMonth: number; startDate: string; endDate?: string | null; active?: boolean };

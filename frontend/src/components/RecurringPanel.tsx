@@ -2,16 +2,17 @@ import { FormEvent, useState } from 'react';
 import { ApiError, createRecurring, deleteRecurring, updateRecurring, type NewRecurringTransaction, type RecurringTransaction, type TxType } from '../api/client';
 import { CATEGORIES, type Category } from '../constants/categories';
 import { CategoryChips } from './CategoryChips';
+import { singaporeDay } from '../utils/spending';
 import { Icon, type IconName } from './Icon';
 
 type FormState = { amount: string; type: TxType; category: Category; note: string; dayOfMonth: string; startDate: string; endDate: string };
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => singaporeDay(new Date());
 const emptyForm = (): FormState => ({ amount: '', type: 'EXPENSE', category: 'OTHER', note: '', dayOfMonth: '1', startDate: today(), endDate: '' });
 const toForm = (rule: RecurringTransaction): FormState => ({ amount: rule.amount, type: rule.type, category: rule.category, note: rule.note ?? '', dayOfMonth: String(rule.dayOfMonth), startDate: rule.startDate.slice(0, 10), endDate: rule.endDate?.slice(0, 10) ?? '' });
 const categoryIcon: Record<Category, IconName> = { FOOD: 'food', TRANSPORT: 'transport', BILLS: 'bills', SHOPPING: 'shopping', ENTERTAINMENT: 'entertainment', HEALTH: 'health', INCOME: 'income', OTHER: 'other' };
 const categoryLabel: Record<Category, string> = { FOOD: 'Food & drink', TRANSPORT: 'Transport', BILLS: 'Bills', SHOPPING: 'Shopping', ENTERTAINMENT: 'Entertainment', HEALTH: 'Health', INCOME: 'Income', OTHER: 'Other' };
 
-const dayKey = (date: Date) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Singapore', year: 'numeric', month: '2-digit', day: '2-digit' }).format(date);
+const dayKey = singaporeDay;
 const nextCharge = (rule: RecurringTransaction) => {
   const todayKey = dayKey(new Date()), [year, month] = todayKey.split('-').map(Number);
   const dateInMonth = (y: number, m: number) => { const date = new Date(Date.UTC(y, m - 1, 1)); date.setUTCMonth(date.getUTCMonth() + 1, 0); return `${String(y).padStart(4, '0')}-${String(m).padStart(2, '0')}-${String(Math.min(rule.dayOfMonth, date.getUTCDate())).padStart(2, '0')}`; };

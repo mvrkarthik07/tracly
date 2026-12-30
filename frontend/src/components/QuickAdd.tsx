@@ -4,10 +4,11 @@ import type { Category } from '../constants/categories';
 import { CategoryChips } from './CategoryChips';
 import { enqueueTransaction } from '../db/offlineQueue';
 import { guessQuickAddCategory, parseQuickAdd, QuickAddError } from '../utils/quickAddParser';
+import { singaporeDay } from '../utils/spending';
 import { Icon } from './Icon';
 
 type Props = { transactions: Transaction[]; onOptimistic: (transaction: Transaction) => void; onQueued: () => void };
-const singaporeToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Singapore', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+const singaporeToday = () => singaporeDay(new Date());
 
 export function QuickAdd({ transactions, onOptimistic, onQueued }: Props) {
   const [value, setValue] = useState('');

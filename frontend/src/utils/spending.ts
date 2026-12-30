@@ -2,89 +2,81 @@ import type { Transaction } from '../api/client';
 
 export type SpendingPeriod = 'Week' | 'Month' | 'Quarter' | 'Year';
 export type SpendDay = { key: string; amount: number; running: number };
-export type SpendingModel = { start: string; end: string; today: string; days: SpendDay[]; usual: number[] | null; projected: number[]; spent: number; forecast: number; difference: number; status: 'under' | 'over' | 'usual'; historyCount: number };
+export type SpendingModel = { start: string; end: string; today: string; days: SpendDay[]; usual: number[] | null; projected: number[]; spent: number; forecast: number; difference: number; status: 'under' | 'over' | 'usual' | null; historyCount: number };
 
-const formatter = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Singapore', year: 'numeric', month: '2-digit', day: '2-digit' });
-export const singaporeDay = (date: Date) => formatter.format(date);
-const parts = (key: string) => key.split('-').map(Number);
-const utcKey = (date: Date) => date.toISOString().slice(0, 10);
-const atKey = (key: string) => { const [year, month, day] = parts(key); return new Date(Date.UTC(year, month - 1, day)); };
-const shiftDays = (key: string, delta: number) => { const date = atKey(key); date.setUTCDate(date.getUTCDate() + delta); return utcKey(date); };
-const monthKey = (year: number, month: number, day = 1) => utcKey(new Date(Date.UTC(year, month, day)));
-const periodStart = (key: string, period: SpendingPeriod) => {
-  const [year, month, day] = parts(key);
-  if (period === 'Year') return monthKey(year, 0);
-  if (period === 'Quarter') return monthKey(year, Math.floor((month - 1) / 3) * 3);
-  if (period === 'Month') return monthKey(year, month - 1);
-  const date = atKey(key); date.setUTCDate(date.getUTCDate() - ((date.getUTCDay() + 6) % 7)); return utcKey(date);
+// Days are whole numbers since 1970 in Singapore, which has been UTC+8 all year since 1982.
+const DAY = 86400000;
+const dayNumber = (date: Date) => Math.floor((date.getTime() + 8 * 3600000) / DAY);
+const dayKey = (day: number) => new Date(day * DAY).toISOString().slice(0, 10);
+export const singaporeDay = (date: Date) => dayKey(dayNumber(date));
+const monthDay = (year: number, month: number, day = 1) => Date.UTC(year, month, day) / DAY;
+const periodStart = (day: number, period: SpendingPeriod) => {
+  const date = new Date(day * DAY), year = date.getUTCFullYear(), month = date.getUTCMonth();
+  if (period === 'Year') return monthDay(year, 0);
+  if (period === 'Quarter') return monthDay(year, Math.floor(month / 3) * 3);
+  if (period === 'Month') return monthDay(year, month);
+  return day - (date.getUTCDay() + 6) % 7;
 };
-const periodEnd = (start: string, period: SpendingPeriod) => {
-  const [year, month] = parts(start);
-  if (period === 'Week') return shiftDays(start, 6);
-  if (period === 'Month') return monthKey(year, month, 0);
-  if (period === 'Quarter') return monthKey(year, month + 2, 0);
-  return monthKey(year + 1, 0, 0);
-};
-const previousStart = (start: string, period: SpendingPeriod, offset: number) => {
-  const [year, month] = parts(start);
-  if (period === 'Week') return shiftDays(start, -7 * offset);
-  const months = period === 'Year' ? 12 * offset : period === 'Quarter' ? 3 * offset : offset;
-  return monthKey(year, month - 1 - months);
-};
-const keysBetween = (start: string, end: string) => {
-  const keys: string[] = []; for (let key = start; key <= end; key = shiftDays(key, 1)) keys.push(key); return keys;
+const shiftPeriod = (start: number, period: SpendingPeriod, count: number) => {
+  if (period === 'Week') return start + 7 * count;
+  const date = new Date(start * DAY);
+  return monthDay(date.getUTCFullYear(), date.getUTCMonth() + count * { Month: 1, Quarter: 3, Year: 12 }[period]);
 };
 const money = (value: number) => Math.round(value * 100) / 100;
 
-const spendingFor = (transactions: Transaction[], start: string, end: string, category?: string) => {
-  const totals = new Map<string, number>();
-  for (const tx of transactions) {
-    if (tx.type !== 'EXPENSE' || (category && tx.category !== category)) continue;
-    const key = singaporeDay(new Date(tx.occurredAt));
-    if (key < start || key > end) continue;
-    const value = Number(tx.amount);
-    if (Number.isFinite(value) && value > 0) totals.set(key, (totals.get(key) ?? 0) + value);
+type DayTotals = Map<number, number>;
+export type SpendingIndex = { first: number | null; all: DayTotals; byCategory: Map<string, DayTotals> };
+
+export const indexSpending = (transactions: Transaction[]): SpendingIndex => {
+  const index: SpendingIndex = { first: null, all: new Map(), byCategory: new Map() };
+  for (const { type, category, amount, occurredAt } of transactions) {
+    if (type !== 'EXPENSE') continue;
+    const day = dayNumber(new Date(occurredAt)), value = Number(amount);
+    if (Number.isNaN(day) || !Number.isFinite(value) || value <= 0) continue;
+    if (index.first === null || day < index.first) index.first = day;
+    let totals = index.byCategory.get(category);
+    if (!totals) index.byCategory.set(category, totals = new Map());
+    totals.set(day, (totals.get(day) ?? 0) + value);
+    index.all.set(day, (index.all.get(day) ?? 0) + value);
   }
-  return totals;
+  return index;
 };
 
-export const buildSpendingModel = (transactions: Transaction[], now: Date, period: SpendingPeriod, category?: string): SpendingModel => {
-  const todayKey = singaporeDay(now), start = periodStart(todayKey, period), end = periodEnd(start, period), today = todayKey < end ? todayKey : end;
-  const dates = keysBetween(start, end), currentTotals = spendingFor(transactions, start, today, category);
+export const buildSpendingModel = (index: SpendingIndex, now: Date, period: SpendingPeriod, category?: string): SpendingModel => {
+  const totals: DayTotals = category ? index.byCategory.get(category) ?? new Map() : index.all;
+  const today = dayNumber(now), start = periodStart(today, period), length = shiftPeriod(start, period, 1) - start, todayIndex = today - start;
   let running = 0;
-  const days = dates.map((key) => { running += currentTotals.get(key) ?? 0; return { key, amount: money(currentTotals.get(key) ?? 0), running: money(running) }; });
-  const earlier: { start: string; totals: Map<string, number> }[] = [];
-  const firstExpense = transactions.filter((transaction) => transaction.type === 'EXPENSE').map((transaction) => singaporeDay(new Date(transaction.occurredAt))).sort()[0];
-  const coverageStart = firstExpense ? periodStart(firstExpense, period) : start;
+  const days = Array.from({ length }, (_, offset) => {
+    const amount = offset <= todayIndex ? totals.get(start + offset) ?? 0 : 0;
+    running += amount;
+    return { key: dayKey(start + offset), amount: money(amount), running: money(running) };
+  });
+
+  const usualSum = new Array<number>(length).fill(0);
+  const firstPeriod = index.first === null ? start : periodStart(index.first, period);
+  let historyCount = 0;
   for (let offset = 1; offset <= 3; offset++) {
-    const oldStart = previousStart(start, period, offset), oldEnd = periodEnd(oldStart, period);
-    if (oldEnd >= start || oldStart <= coverageStart) continue;
-    const totals = spendingFor(transactions, oldStart, oldEnd, category);
-    earlier.push({ start: oldStart, totals });
+    const oldStart = shiftPeriod(start, period, -offset), oldLength = shiftPeriod(oldStart, period, 1) - oldStart;
+    if (oldStart <= firstPeriod) break;
+    historyCount++;
+    let total = 0;
+    for (let day = 0; day < Math.max(length, oldLength); day++) {
+      if (day < oldLength) total += totals.get(oldStart + day) ?? 0;
+      // The last day also takes days 29 to 31 of a longer month, where a bill for day 31 would be charged.
+      if (day < length - 1) usualSum[day] += total;
+    }
+    usualSum[length - 1] += total;
   }
-  const usual = earlier.length ? dates.map((key, index) => {
-    const values = earlier.map(({ start: oldStart, totals }) => {
-      let total = 0; for (let i = 0; i <= index; i++) total += totals.get(shiftDays(oldStart, i)) ?? 0;
-      return total;
-    });
-    return money(values.reduce((sum, value) => sum + value, 0) / values.length);
-  }) : null;
-  const todayIndex = dates.indexOf(today);
-  const spent = days[todayIndex]?.running ?? 0;
-  const usualToday = usual?.[todayIndex];
-  const actualDaily = todayIndex >= 0 ? spent / (todayIndex + 1) : 0;
-  const followingUsual = usual && usual[usual.length - 1] > (usualToday ?? 0) ? usual[usual.length - 1] - (usualToday ?? 0) : actualDaily * Math.max(0, dates.length - todayIndex - 1);
-  const forecast = money(spent + followingUsual);
-  const projected = dates.map((_, index) => index <= todayIndex ? days[index].running : money(spent + (usual ? Math.max(0, (usual[index] ?? usualToday ?? 0) - (usualToday ?? 0)) : actualDaily * (index - todayIndex))));
-  const difference = money(forecast - (usual?.[usual.length - 1] ?? forecast));
-  const threshold = Math.max(5, (usual?.[usual.length - 1] ?? forecast) * 0.03);
-  const status = Math.abs(difference) <= threshold ? 'usual' : difference > 0 ? 'over' : 'under';
-  return { start, end, today, days, usual, projected, spent: money(spent), forecast, difference, status, historyCount: earlier.length };
+  const usual = historyCount ? usualSum.map((value) => money(value / historyCount)) : null;
+
+  const spent = days[todayIndex].running, dailyPace = spent / (todayIndex + 1);
+  const projected = days.map((day, offset) => offset <= todayIndex ? day.running : money(spent + (usual ? Math.max(0, usual[offset] - usual[todayIndex]) : dailyPace * (offset - todayIndex))));
+  const forecast = projected[length - 1];
+  const usualEnd = usual?.[length - 1];
+  const difference = usualEnd === undefined ? 0 : money(forecast - usualEnd);
+  const status = usualEnd === undefined ? null : Math.abs(difference) <= Math.max(5, usualEnd * 0.03) ? 'usual' : difference > 0 ? 'over' : 'under';
+  return { start: days[0].key, end: days[length - 1].key, today: days[todayIndex].key, days, usual, projected, spent, forecast, difference, status, historyCount };
 };
-
-export const categoryUsualStatus = (transactions: Transaction[], now: Date, period: SpendingPeriod, category: string) => buildSpendingModel(transactions, now, period, category);
-
-export const chartLabels = (days: SpendDay[]) => [0, Math.round((days.length - 1) / 3), Math.round((days.length - 1) * 2 / 3), days.length - 1].filter((index, i, all) => all.indexOf(index) === i).map((index) => days[index]?.key).filter((key): key is string => !!key);
 
 export const dailyBarHeights = (amounts: number[]) => {
   const sorted = amounts.filter((amount) => amount > 0).sort((a, b) => a - b);
