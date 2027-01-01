@@ -30,7 +30,7 @@ const setup = (properties: Record<string, string> = {}, statusFor: (id: string) 
     } },
   });
   vm.runInContext(source, context);
-  return { props, sent, labels, state, run: () => vm.runInContext('ingestBankAlerts()', context) };
+  return { props, sent, labels, state, run: () => vm.runInContext('ingestBankAlerts()', context), retry: () => vm.runInContext('retryUnparsed()', context) };
 };
 
 test('hundreds of messages are each remembered and never sent twice', () => {
@@ -70,4 +70,14 @@ test('unparsed messages keep their label and failures are retried', () => {
   gmail.state.failOn = ''; gmail.run();
   assert.deepEqual(gmail.sent, ['a', 'b']);
   assert.deepEqual([...gmail.labels], ['tracly-unparsed']);
+});
+
+test('retryUnparsed sends only the unparsed messages again', () => {
+  const now = Date.now();
+  const gmail = setup({ 'msg:bad': `${now - day} unparsed`, 'msg:good': `${now - day} created` });
+  gmail.state.messages = [{ id: 'bad', at: now - day }, { id: 'good', at: now - day }];
+  gmail.labels.add('tracly-unparsed');
+  gmail.retry();
+  assert.deepEqual(gmail.sent, ['bad']);
+  assert.deepEqual([...gmail.labels], ['tracly-done']);
 });

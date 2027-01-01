@@ -88,3 +88,12 @@ for (const [layout, shape] of layouts) {
     }
   });
 }
+
+test('DBS received alert as Gmail shows it, with a space inside the bold From label', () => {
+  const body = ` digibank Alerts - You've received a transfer \n                   \ndigibank Alerts - You've received a transfer \nProblems viewing this email? Select "always display images" \n[image: DBS | Live more, Bank less] \n  \n\nTransaction Ref: PIB0000000000000000 C000000000000\n\n\nDear Customer,\n\nYou have received SGD 150.00 via PayNow on 28 Dec 2026 09:13 SGT. \n\n* From:* TEST SENDER NAME\n*To:* Your DBS/ POSB account ending 0000\n\nDidn\u2019t expect these funds? If this is a joint account, it may be for your \njoint account holder. Otherwise, please call our DBS hotline.\n\nThank you for banking with us. \n`;
+  for (const text of [body, body.replace(/\n/g, '\r\n'), body.replace(/ /g, '\u00a0'), body.replace('* From:*', '*From:*')]) {
+    const parsed = parseDbsAlert(text, received);
+    assert.deepEqual(summary(parsed), ['INCOME', 150, 'TEST SENDER NAME']);
+    assert.equal(parsed.status === 'created' && parsed.occurredAt.toISOString(), '2026-12-28T01:13:00.000Z');
+  }
+});

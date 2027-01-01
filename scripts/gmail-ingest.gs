@@ -45,6 +45,14 @@ function ingestBankAlerts() {
   });
 }
 
+// Run by hand after a parser fix, to send the emails Tracly could not read again.
+function retryUnparsed() {
+  var props = PropertiesService.getScriptProperties();
+  var stored = props.getProperties();
+  Object.keys(stored).forEach(function (key) { if (key.indexOf('msg:') === 0 && stored[key].split(' ')[1] === 'unparsed') props.deleteProperty(key); });
+  ingestBankAlerts();
+}
+
 function installIngestTrigger() {
   ScriptApp.getProjectTriggers().filter(function (trigger) { return ['ingestUobAlerts', 'ingestBankAlerts'].indexOf(trigger.getHandlerFunction()) >= 0; }).forEach(function (trigger) { ScriptApp.deleteTrigger(trigger); });
   ScriptApp.newTrigger('ingestBankAlerts').timeBased().everyMinutes(15).create();
